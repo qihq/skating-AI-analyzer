@@ -75,9 +75,28 @@ consumer, not a producer: `presentation.py`, `fact_consumers.py`, `comparison.py
 
 The V2 user-facing surface is a structured, versioned payload rather than free-form prose:
 a summary, a body of sections, a "more" area and a report view. It is served by
-`GET /api/analysis-v2/{analysis_id}/experience-v2` and rendered by the
+`GET /api/analysis/{analysis_id}/experience-v2` and rendered by the
 `frontend/src/analysis-v2/` components. Capability discovery reports which experiences a
 deployment supports, so the UI degrades instead of guessing.
+
+### Family studio
+
+`frontend/family-studio/` is a second, self-contained Vite app for reviewing training
+clips at home. It reuses the player, session and report components from `frontend/src`
+through the `@family` alias, and ships as an installable PWA with its own service worker
+and offline page. It reads the same `/api` surface as the main app — a second shell, not a
+second backend.
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend/family-studio ci
+npm --prefix frontend/family-studio run build   # → deliverables/family-studio/site
+```
+
+The launcher in `frontend/family-studio/launch/` starts a local container and opens
+`http://127.0.0.1:27881/review`. The container name can be overridden with
+`STUDIO_CONTAINER`. Sharing to phones and tablets is opt-in through Tailscale and never
+opens a public port.
 
 ## Repository layout
 
@@ -87,9 +106,13 @@ backend/app/analysis_v2/evaluation/
                              golden store, gate policy, G2/G8/G9 evaluators, adapters
 backend/app/services/        shared services, including V2 tracking / pose / jump helpers
 backend/app/trial.py         fail-closed trial gates (see "Trial mode")
-backend/app/routers/         analysis_v2.py, segment_reanchor.py and the legacy routers
+backend/app/routers/         analysis_v2.py, segment_reanchor.py, manual_pose_diagnostic.py
+                             and the legacy routers
 frontend/src/analysis-v2/    analysis experience, golden workspace, shadow workspace
-frontend/src/components/     V2 panels: jump stage replay, rotation, segment re-anchor, trial
+frontend/src/components/     V2 panels: jump stage replay, rotation, segment re-anchor,
+                             manual pose diagnostics, trial
+frontend/src/selfuse/        clip review, coach history and review-pose components
+frontend/family-studio/      IceBuddy family studio: installable review app and launcher
 docker/allinone/             all-in-one images (standard, analysis, trial)
 docs/                        architecture notes, evaluation runbook, plans and specs
 scripts/                     release, verification and model-provenance tooling
@@ -138,7 +161,25 @@ Manual segment re-anchoring is nested under the same prefix:
 
 Re-anchoring works from **saved evidence only**. It never re-runs the detector, never
 restores deleted media and never fabricates a segment that the saved observations cannot
-support.
+support. A single selected observation can be loaded on its own, so validating one frame
+does not depend on the rest of the tracking window.
+
+Manual single-frame pose diagnostics sit on top of those saved observations:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/{analysis_id}/identity/segments/pose-diagnostics` | saved diagnostics for this analysis |
+| POST | `/{analysis_id}/identity/segments/pose-diagnostics/preview` | validate a hand-picked frame and return a preview digest |
+| POST | `/{analysis_id}/identity/segments/pose-diagnostics/generate` | claim one static forward and store its result |
+| GET | `/{analysis_id}/identity/segments/pose-diagnostics/{diagnostic_id}` | read one saved result |
+| GET | `/{analysis_id}/identity/segments/pose-diagnostics/{diagnostic_id}/image` | the saved crop that the result was produced from |
+
+The route is PIN-protected and saved-evidence only: it decodes exactly one stored JPEG and
+never evaluates a tracking edge. Every result is labelled as a manual single-frame
+diagnostic — `continuous_identity_verified = false`, `video_overlay_allowed = false` — so it
+cannot be mistaken for the identity timeline. Model wiring is installed by trusted server
+setup only; without an approved run the endpoint refuses instead of downloading weights or
+initialising a model on demand, and a claimed run is never silently retried.
 
 Shadow orchestration runs are exposed under `/api/shadow`, and the golden store,
 evaluator status and G2 baseline under `/api/golden/v2`.
@@ -232,12 +273,12 @@ separate runtime directory, and set `SKATING_ANALYSIS_PIPELINE=shadow`.
 ## Testing
 
 ```bash
-# Backend — 192 test modules, 55 of them in tests/analysis_v2/
+# Backend — 193 test modules, 55 of them in tests/analysis_v2/
 cd backend
 pip install -r requirements-test.txt
 python -m pytest tests -q -n 4 --dist loadfile
 
-# Frontend — 76 test modules (Vitest)
+# Frontend — 78 test modules (Vitest)
 cd frontend
 npm test
 ```
@@ -251,6 +292,10 @@ npm test
 - V2 shadow runs write only inside their own isolated runtime directory. The contamination
   sentinel (`contamination_inventory.py`) snapshots family state before and after a run so
   an unintended write is detected rather than assumed absent.
+- Single-frame pose diagnostics store one hand-selected JPEG crop and its result, never a
+  copy of the source video.
+- The family studio is source only. Its launcher and handover notes carry no record IDs,
+  no family member names and no deployment details from any real household.
 - This repository contains no family media, no real training videos and no personal data.
 
 ## License
@@ -258,5 +303,8 @@ npm test
 MIT License — see [LICENSE](./LICENSE).
 
 The optional Animal Island-inspired interface is adapted from
-[guokaigdg/animal-island-ui](https:/github.com/guokaigdg/animal-island-ui) under
+[guokaigdg/animal-island-ui](https://github.com/guokaigdg/animal-island-ui) under
 CC BY-NC 4.0, for personal non-commercial use, with attribution retained.
+
+The family studio app uses [Lucide](https://lucide.dev) icons under the ISC license; the
+license text ships with the app in `frontend/family-studio/public/lucide-LICENSE.txt`.

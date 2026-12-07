@@ -1,0 +1,1 @@
+{"name":"icebuddy-family-studio","private":true,"type":"module","scripts":{"build":"node ../node_modules/vite/bin/vite.js build && node pack.mjs"},"dependencies":{"lucide-react":"0.468.0"}}

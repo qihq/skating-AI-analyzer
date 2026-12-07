@@ -37,7 +37,7 @@ def child(directory, name):
     return path
 
 
-def load_source(analysis):
+def load_source(analysis, *, observation_index=None):
     """Revalidate stored source, JPEG/clock/binding and every original candidate."""
     motion = copy.deepcopy(analysis.frame_motion_scores or {})
     manifest = motion.get("continuous_tracking")
@@ -62,10 +62,25 @@ def load_source(analysis):
     scale = finite(motion.get("slow_motion_scale"))
     if scale <= 0:
         raise EvidenceUnavailable("invalid_scale")
-    for row in manifest["observations"]:
-        child(pool, row.get("file"))
-    files, states = ct._observation_states(pool, manifest)
+    stored_rows = manifest["observations"]
     summary = (analysis.target_lock or {}).get("continuous_tracking_summary", {})
+    originals = {r["index"]: r for r in summary.get("observation_states", [])}
+    jpeg = None
+    if observation_index is None:
+        for row in stored_rows:
+            child(pool, row.get("file"))
+        files, states = ct._observation_states(pool, manifest)
+        observations = enumerate(zip(files, states, stored_rows, strict=True))
+    else:
+        i = observation_index
+        if not 0 <= i < len(stored_rows) <= ct.MAX_OBSERVATIONS or manifest.get("version") != 1:
+            raise EvidenceUnavailable("selected_observation_not_available")
+        row = stored_rows[i]
+        path = child(pool, row.get("file"))
+        jpeg = path.read_bytes()
+        state = _single_observation_state(manifest, i, row, originals.get(i, {}), jpeg)
+        files, states = {i: path}, {i: state}
+        observations = ((i, (path, state, row)),)
     receipts = summary.get("detection_receipts", [])
     by_receipt = {}
     for receipt in receipts:
@@ -81,14 +96,17 @@ def load_source(analysis):
         if type(index) is not int or index in bindings:
             raise EvidenceUnavailable("duplicate_or_invalid_binding")
         bindings[index] = binding
-    originals = {r["index"]: r for r in summary.get("observation_states", [])}
     available = {}
     unavailable = []
-    for i, (path, state, row) in enumerate(zip(files, states, manifest["observations"], strict=True)):
+    for i, (path, state, row) in observations:
         try:
             if not state["observation_valid"]:
                 raise EvidenceUnavailable(state["identity_error"])
-            image = cv2.imread(str(path))
+            if jpeg is None:
+                image = cv2.imread(str(path))
+            else:
+                import numpy as np
+                image = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
             if image is None or image.shape != (h, w, 3):
                 raise EvidenceUnavailable("saved_jpeg_size_mismatch")
             receipt = by_receipt.get(i)
@@ -128,10 +146,33 @@ def load_source(analysis):
             available[i] = dict(row=row, receipt=receipt, binding=pool_binding,
                 segment=state["continuity_segment"],
                 lost=originals.get(i, {}).get("identity_status") == "identity_unconfirmed")
+            if jpeg is not None:
+                available[i].update(jpeg=jpeg, image=image)
         except (EvidenceUnavailable, ValueError, TypeError, KeyError, OSError) as exc:
             unavailable.append(dict(observation_index=i, segment=state["continuity_segment"], reason=str(exc)))
     return dict(motion=motion, manifest=manifest, pool=pool, available=available,
                 unavailable=unavailable, scale=scale, states=states, files=files)
+
+
+def _single_observation_state(manifest, index, row, state, jpeg):
+    """Validate this JPEG and its source clock without evaluating any tracking edge."""
+    if (type(row["index"]) is not int or row["index"] != index or
+            not jpeg.startswith(b"\xff\xd8\xff") or hashlib.sha256(jpeg).hexdigest() != row["sha256"]):
+        raise EvidenceUnavailable("observation_image_missing_or_changed")
+    if type(row["source_pts"]) is not int or not isinstance(row["source_time_base"], str):
+        raise EvidenceUnavailable("invalid_source_clock")
+    base = Fraction(row["source_time_base"])
+    pts = finite(float(row["source_pts"] * base))
+    timestamp, origin = finite(row["timestamp"]), finite(manifest["source_origin_sec"])
+    start, end = finite(manifest["window_start"]), finite(manifest["window_end"])
+    if not (base > 0 and 0 <= start <= timestamp < end and finite(manifest["period_sec"]) > 0 and
+            abs(pts - finite(row["source_pts_time"])) <= 1e-8 and abs(pts - origin - timestamp) <= 1e-8):
+        raise EvidenceUnavailable("source_clock_mapping_mismatch")
+    segment = state.get("continuity_segment")
+    if (state.get("observation_valid") is not True or type(segment) is not int or segment < 0 or
+            state.get("source_pts") != row["source_pts"] or state.get("timestamp") != timestamp):
+        raise EvidenceUnavailable("saved_observation_state_mismatch")
+    return state
 
 
 def selection_for(analysis, source, index, candidate, revision):
@@ -146,7 +187,7 @@ def selection_for(analysis, source, index, candidate, revision):
         binding_digest=digest(item["binding"]), bbox=list(receipt["candidates"][candidate][:4]))
 
 
-def validate_selection(analysis, selection, source):
+def validate_selected_observation(analysis, selection, source):
     index, candidate = selection["observation_index"], selection["candidate_index"]
     item = source["available"].get(index)
     if item is None or not item["lost"]:
@@ -156,6 +197,12 @@ def validate_selection(analysis, selection, source):
     expected = selection_for(analysis, source, index, candidate, selection["expected_revision"])
     if selection != expected:
         raise EvidenceUnavailable("selection_source_binding_mismatch")
+    return item, expected
+
+
+def validate_selection(analysis, selection, source):
+    item, expected = validate_selected_observation(analysis, selection, source)
+    index = expected["observation_index"]
     # Local range never spans a barrier or extends the old search. Missing
     # receipts are hard boundaries, not zero detections and not a retry budget.
     segment = item["segment"]

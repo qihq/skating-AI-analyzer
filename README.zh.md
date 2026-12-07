@@ -74,6 +74,22 @@ V2 面向用户的产物是结构化的、带版本号的载荷，而不是自�
 由 `frontend/src/analysis-v2/` 下的组件渲染。能力发现接口会声明某个部署支持哪些体验，
 因此界面会优雅降级，而不是靠猜测。
 
+### 家庭训练室
+
+`frontend/family-studio/` 是第二个独立的 Vite 应用，用来在家里回看训练视频。它通过
+`@family` 别名复用 `frontend/src` 里的播放器、课次和报告组件，并打包成可安装的 PWA，
+自带 service worker 和断线页。它读取同一套 `/api` 接口，是另一层外壳，不是另一个后端。
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend/family-studio ci
+npm --prefix frontend/family-studio run build   # → deliverables/family-studio/site
+```
+
+`frontend/family-studio/launch/` 里的启动文件会拉起本地容器并打开
+`http://127.0.0.1:27881/review`。容器名可以用 `STUDIO_CONTAINER` 覆盖。手机和平板访问
+需要手动开启，走 Tailscale 私有网络，不向公网开端口。
+
 ## 仓库结构
 
 ```
@@ -82,9 +98,12 @@ backend/app/analysis_v2/evaluation/
                              golden 存储、门禁策略、G2/G8/G9 评测器、适配层
 backend/app/services/        共享服务，含 V2 跟踪 / 姿态 / 跳跃辅助模块
 backend/app/trial.py         失败即关闭的试用门禁（见"试用模式"）
-backend/app/routers/         analysis_v2.py、segment_reanchor.py 及 legacy 路由
+backend/app/routers/         analysis_v2.py、segment_reanchor.py、manual_pose_diagnostic.py
+                             及 legacy 路由
 frontend/src/analysis-v2/    分析体验、golden 工作台、shadow 工作台
-frontend/src/components/     V2 面板：跳跃阶段回放、旋转、分段重锚、试用
+frontend/src/components/     V2 面板：跳跃阶段回放、旋转、分段重锚、单帧诊断、试用
+frontend/src/selfuse/        片段复盘、教练历史与复核姿态组件
+frontend/family-studio/      冰上训练室：可安装的家庭复盘应用与启动文件
 docker/allinone/             all-in-one 镜像（标准、analysis、trial）
 docs/                        架构说明、评测手册、计划与设计
 scripts/                     发布、校验与模型溯源工具
@@ -132,7 +151,22 @@ V2 路由挂载在三个前缀下：`/api/analysis`（分析体验与带修订�
 | GET | `/{analysis_id}/identity/segments/revisions/{revision}/images/{filename}` | 该修订的图像 |
 
 重锚**只使用已保存证据**。它不会重跑检测器、不会恢复已删除媒体，也不会凭空生成已保存观测
-无法支撑的分段。
+无法支撑的分段。单独一帧可以独立加载，所以校验某一张原帧时，不必依赖整段跟踪窗口。
+
+手选单帧骨架诊断建立在已保存观测之上：
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/{analysis_id}/identity/segments/pose-diagnostics` | 该分析下已保存的诊断 |
+| POST | `/{analysis_id}/identity/segments/pose-diagnostics/preview` | 校验人工选帧并返回预览摘要 |
+| POST | `/{analysis_id}/identity/segments/pose-diagnostics/generate` | 占用一次静态推理并保存结果 |
+| GET | `/{analysis_id}/identity/segments/pose-diagnostics/{diagnostic_id}` | 读取某条已保存结果 |
+| GET | `/{analysis_id}/identity/segments/pose-diagnostics/{diagnostic_id}/image` | 产出该结果的那张裁剪图 |
+
+路由由家长 PIN 保护，且只读已保存证据：它只解码一张存下来的 JPEG，不评估任何跟踪边。
+每条结果都标注为人工单帧诊断——`continuous_identity_verified = false`、
+`video_overlay_allowed = false`——因此不会被误认为身份时间线。模型接线只能由受信的服务端
+装配；没有获批运行时接口会拒绝，不会临时下载权重或初始化模型，已占用的运行也不会被悄悄重试。
 
 Shadow 编排运行位于 `/api/shadow`，golden 存储、评测器状态与 G2 基线位于 `/api/golden/v2`。
 
@@ -220,12 +254,12 @@ npm run dev
 ## 测试
 
 ```bash
-# 后端——192 个测试模块，其中 55 个位于 tests/analysis_v2/
+# 后端——193 个测试模块，其中 55 个位于 tests/analysis_v2/
 cd backend
 pip install -r requirements-test.txt
 python -m pytest tests -q -n 4 --dist loadfile
 
-# 前端——76 个测试模块（Vitest）
+# 前端——78 个测试模块（Vitest）
 cd frontend
 npm test
 ```
@@ -237,6 +271,9 @@ npm test
 - API 密钥加密存储，且不会完整写入日志。
 - V2 shadow 运行只写入自己的隔离运行时目录。污染哨兵（`contamination_inventory.py`）
   在运行前后对家庭状态做快照，从而**检测**到意外写入，而不是假定它不存在。
+- 单帧骨架诊断只保存一张人工选定的 JPEG 裁剪图和结果，不保存源视频副本。
+- 家庭训练室只提供源码。它的启动文件和交接说明不含任何记录编号、家庭成员姓名或真实家庭
+  的部署细节。
 - 本仓库不包含家庭媒体、真实训练视频或任何个人数据。
 
 ## 许可证
@@ -244,5 +281,8 @@ npm test
 MIT License——见 [LICENSE](./LICENSE)。
 
 可选的动森风格界面参考并适配自
-[guokaigdg/animal-island-ui](https:/github.com/guokaigdg/animal-island-ui)，
+[guokaigdg/animal-island-ui](https://github.com/guokaigdg/animal-island-ui)，
 原仓库使用 CC BY-NC 4.0 许可证；本适配仅供个人非商业使用，并保留原作者署名。
+
+家庭训练室使用 [Lucide](https://lucide.dev) 图标（ISC 许可证），许可证文本随应用一起发布，
+位于 `frontend/family-studio/public/lucide-LICENSE.txt`。

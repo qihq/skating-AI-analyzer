@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAppMode } from "./AppModeContext";
 import PoseViewer from "./PoseViewer";
+import {ManualPoseDiagnostics} from "./ManualPoseDiagnostic";
 import { confirmSegmentAnchor, fetchSegmentCandidates, fetchSegmentRevision, fetchSegmentRevisionPose,
   fetchSegmentSavedImage, previewSegmentAnchor, type PoseResponse, type SegmentCandidates,
   type SegmentAnchorSelection, type SegmentPreview, type SegmentRevisionDetail } from "../api/client";
@@ -98,6 +99,7 @@ export function SegmentReanchorSelection() {
         catch {setMessage("提交未成功。可以用相同选择再次提交；版本冲突时请重新读取候选。");} finally {confirming.current = false; setBusy(false);}
       }}>确认本段目标并处理</button>
     </div> : null}
+    {id && parentPin ? <ManualPoseDiagnostics key={`${id}:${parentPin}`} id={id} pin={parentPin} selection={selection}/> : null}
     {data?.unavailable.length ? <details><summary>不可用的保存证据（{data.unavailable.length}）</summary>{data.unavailable.map((r, i) => <p key={i}>观测 {r.observation_index ?? "?"}：{r.reason}</p>)}</details> : null}
     {message ? <p role="status">{message}</p> : null}
     <Link to={`/analysis/${id}`}>回到原自动结果</Link>

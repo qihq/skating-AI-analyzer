@@ -833,5 +833,7 @@ async def get_pilot14_action_classification(
     return evaluate_pilot14_action_classification(snapshot, labels, validation_sources=validation, development_sources=development)
 
 # Auxiliary revisions share the existing application gates and parent PIN.
+from app.routers.manual_pose_diagnostic import router as manual_pose_diagnostic_router
 from app.routers.segment_reanchor import router as segment_reanchor_router
 router.include_router(segment_reanchor_router)
+router.include_router(manual_pose_diagnostic_router)

@@ -1,0 +1,30 @@
+.studio-player {box-shadow:none; border:0; border-radius:0; overflow:hidden}
+.transport {padding:12px 16px; border-bottom:1px solid var(--line)}
+.transport-time {display:flex;align-items:baseline;gap:6px;font:15px/1.4 ui-monospace,Consolas,monospace;color:var(--muted)}
+.transport-time b {color:var(--ink);font-size:19px}
+.transport-time small {margin-left:auto}
+.transport .ice-media-timeline {height:42px}
+.transport .ice-media-timeline input {margin:0;padding:0;accent-color:var(--action)}
+.transport-row {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.transport-row button {padding:5px;min-width:44px;gap:2px;border-color:transparent;background:none}
+.transport-row small {color:inherit}.transport-row button.transport-play{color:var(--on);background:var(--action)}
+.transport-row button:active {transform:translateY(1px)}
+.transport-row select {font-size:14px;padding:4px 2px;border:0;background:var(--paper)}
+.timing-note {display:block;font-size:12px;margin-top:8px}
+.legacy section[aria-label="下次看什么"] {padding:12px 16px;background:var(--tint);border-inline-start:3px solid var(--green)}
+.legacy section[aria-label="下次看什么"] strong {color:var(--green)}
+.clip-shortcuts {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:9px}
+.clip-shortcuts:empty,.clip-shortcuts .to-film {display:none}
+.clip-shortcuts button {color:var(--green);border-color:var(--line);font-size:14px}
+.clip-pane section[aria-labelledby="clip-review-heading"],
+.clip-pane section[aria-label="本课已存 AI 回答"],
+.clip-pane section[aria-label="本课已存 AI 回答"]>label {grid-template-columns:minmax(0,1fr)}
+@media(max-width:719px){.clip-shortcuts .to-film{display:inline-flex}.clip-pane section[aria-label="下次看什么"],.studio-player{scroll-margin-top:10px}}
+@media(max-width:719px){.transport{padding:10px}.transport-row{gap:2px}.transport-row button{font-size:13px}.transport-row select{font-size:13px}}
+.jump-storyboard{border-block:1px solid var(--line);padding-block:8px 14px}
+.jump-story-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:8px}
+.jump-story-cell{min-width:0;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+.jump-story-cell h4{font-size:15px;margin:0 0 6px}
+.jump-story-frame img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--bg)}
+.jump-story-frame figcaption{font-size:13px;color:var(--muted);margin-block:5px}
+.jump-story-cell button{margin:3px 4px 0 0}

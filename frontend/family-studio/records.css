@@ -1,0 +1,5 @@
+@tailwind utilities;
+
+.record-view{min-width:0}
+.record-links{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px 20px}
+.record-links a{font-size:14px;min-height:44px}

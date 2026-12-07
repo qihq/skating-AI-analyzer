@@ -8,7 +8,9 @@ export type AnalysisStatus =
   | "analyzing"
   | "generating_report"
   | "completed"
-  | "failed";
+  | "failed"
+  | "media_only";
+export type MediaStatus = "pending" | "processing" | "ready" | "partial" | "failed";
 export type IssueSeverity = "high" | "medium" | "low";
 export type AvatarType = "zodiac_rat" | "zodiac_tiger" | "emoji";
 export type MemoryExpiryPreset = "1m" | "3m" | "never";
@@ -300,6 +302,7 @@ export interface AnalysisListItem {
   analysis_profile: string | null;
   pipeline_version: string | null;
   status: AnalysisStatus;
+  media_status?: MediaStatus | null;
   force_score: number | null;
   note: string | null;
   highlight_quote: string | null;
@@ -320,6 +323,8 @@ export interface MediaSource {
   url: string | null;
   filename: string | null;
   error: string | null;
+  codec?: string | null;
+  source_clock_verified?: boolean;
 }
 
 export interface MediaManifest {
@@ -332,6 +337,8 @@ export interface MediaManifest {
 export interface AnalysisDetail extends AnalysisListItem {
   video_path: string;
   media_manifest: MediaManifest | null;
+  analysis_available?: boolean;
+  analysis_withheld_reason?: string | null;
   vision_raw: string | null;
   vision_structured: VisionStructuredData | null;
   vision_path_a: Record<string, unknown> | null;
@@ -1611,6 +1618,16 @@ export async function updateAnalysisSession(analysisId: string, sessionId: strin
   return response.data;
 }
 
+export async function updateAnalysisNote(analysisId: string, note: string | null) {
+  const response = await apiClient.patch<AnalysisDetail>(`/analysis/${analysisId}/note`, { note });
+  return response.data;
+}
+
+export async function fetchTrialCapabilities() {
+  const { data } = await apiClient.get<{ profile: string; video_upload: boolean }>("/trial");
+  return data;
+}
+
 export async function fetchHasPin() {
   const response = await apiClient.get<HasPinResponse>("/auth/has-pin");
   return response.data;
@@ -2194,4 +2211,37 @@ export async function fetchSegmentRevisionPose(id: string, revision: number, pin
 }
 export async function fetchSegmentSavedImage(url: string, pin: string): Promise<Blob> {
   return (await apiClient.get(url.replace(/^\/api/, ""), {...parentHeaders(pin), responseType: "blob"})).data;
+}
+
+type DiagnosticStatus = "claimed" | "failed" | "insufficient" | "attribution_unresolved" | "review_required";
+export interface ManualPoseDiagnosticSummary {
+  id: string; status: DiagnosticStatus; superseded: boolean; observation_index: number; candidate_index: number;
+  kind: "manual_single_frame_pose_diagnostic"; identity_source: "manual_frame_selection";
+  continuous_identity_verified: false; automatic_cross_gap_identity: false;
+  eligible_for_temporal_analysis: false; video_overlay_allowed: false;
+}
+export interface ManualPoseDiagnostic extends ManualPoseDiagnosticSummary {
+  image_url: string;
+  evidence: {canvas: {width: number; height: number}; selection: SegmentAnchorSelection;
+    receipt: {candidates: number[][]}};
+  result: null | {reason: string; call_receipt: {model: {backend_kind: string; model_version: string}};
+    landmarks: {id: number; x: number; y: number; visibility: number}[]; connections: [number, number][]};
+}
+export interface ManualPosePreview {
+  preview_digest: string; run_key: string | null; overlapping_candidate_indexes: number[];
+  model: null | {backend_kind: string; model_version: string};
+}
+const manualPosePath = (id: string) => `/analysis/${id}/identity/segments/pose-diagnostics`;
+export async function previewManualPose(id: string, selection: SegmentAnchorSelection, pin: string): Promise<ManualPosePreview> {
+  return (await apiClient.post(`${manualPosePath(id)}/preview`, selection, parentHeaders(pin))).data;
+}
+export async function generateManualPose(id: string, selection: SegmentAnchorSelection, preview: ManualPosePreview, pin: string): Promise<ManualPoseDiagnostic> {
+  return (await apiClient.post(`${manualPosePath(id)}/generate`, {selection, preview_digest: preview.preview_digest,
+    run_key: preview.run_key, confirmation: "generate_manual_single_frame_pose"}, parentHeaders(pin))).data;
+}
+export async function fetchManualPoses(id: string, pin: string): Promise<ManualPoseDiagnosticSummary[]> {
+  return (await apiClient.get(manualPosePath(id), parentHeaders(pin))).data;
+}
+export async function fetchManualPose(id: string, diagnosticId: string, pin: string): Promise<ManualPoseDiagnostic> {
+  return (await apiClient.get(`${manualPosePath(id)}/${diagnosticId}`, parentHeaders(pin))).data;
 }

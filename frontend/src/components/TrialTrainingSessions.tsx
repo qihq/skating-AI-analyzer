@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useState, type ReactNode } from "react";
 
 type Skater = { id: string; display_name: string; name: string };
 type Session = { id: string; session_date: string; location: string; duration_minutes: number; note: string };
@@ -9,9 +9,14 @@ async function request(path: string, method = "GET", data?: object) {
 }
 
 /** R0 keeps only the existing training CRUD API; no upload/analysis component is mounted. */
-export default function TrialTrainingSessions() {
+export default function TrialTrainingSessions({ title = "训练课次（R0 可用）",
+  description = "仅记录训练资料，不上传视频、不生成分析。首次试用请使用明显标为 NAS TRIAL 的合成记录。",
+  selectedSkater, onSessionsChanged, sessionVideos }: { title?: string; description?: string;
+  selectedSkater?: { id: string; change: (id: string) => void }; onSessionsChanged?: () => void;
+  sessionVideos?: (id: string) => ReactNode } = {}) {
   const [skaters, setSkaters] = useState<Skater[]>([]);
-  const [skater, setSkater] = useState("");
+  const [localSkater, setSkater] = useState("");
+  const skater = selectedSkater?.id ?? localSkater;
   const [sessions, setSessions] = useState<Session[]>([]);
   const [date, setDate] = useState(new Date().toLocaleDateString("sv-SE"));
   const [location, setLocation] = useState("");
@@ -42,20 +47,20 @@ export default function TrialTrainingSessions() {
         session_date: date, location, duration_minutes: minutes, note,
       });
       setSessions(await request(`/api/skaters/${skater}/sessions`));
-      setEditing(null); setNote(""); setMessage("课次已保存。刷新或重启试用容器后可检查持久化。");
+      setEditing(null); setNote(""); setMessage("课次已保存。"); onSessionsChanged?.();
     } catch (error) { setMessage(String(error)); } finally { setBusy(false); }
   }
   async function remove(id: string) {
-    if (busy || !window.confirm("删除这条试用训练课次？")) return;
+    if (busy || !window.confirm("删除这条训练课次？")) return;
     setBusy(true);
-    try { await request(`/api/sessions/${id}`, "DELETE"); setSessions(items => items.filter(item => item.id !== id)); if (editing === id) setEditing(null); setMessage("课次已删除。"); }
+    try { await request(`/api/sessions/${id}`, "DELETE"); setSessions(items => items.filter(item => item.id !== id)); if (editing === id) setEditing(null); setMessage("课次已删除。"); onSessionsChanged?.(); }
     catch (error) { setMessage(String(error)); } finally { setBusy(false); }
   }
   return <section className="app-card mt-6 p-5" style={{color: "#172033"}}>
-    <h3 className="text-xl font-semibold">训练课次（R0 可用）</h3>
-    <p className="my-3">仅记录训练资料，不上传视频、不生成分析。首次试用请使用明显标为 NAS TRIAL 的合成记录。</p>
+    <h3 className="text-xl font-semibold">{title}</h3>
+    {description && <p className="my-3">{description}</p>}
     <form onSubmit={save} className="grid gap-3">
-      <label>选手<select className="app-select" value={skater} disabled={busy} onChange={event => setSkater(event.target.value)}>{skaters.map(item => <option key={item.id} value={item.id}>{item.display_name || item.name}</option>)}</select></label>
+      <label>选手<select className="app-select" value={skater} disabled={busy} onChange={event => (selectedSkater?.change ?? setSkater)(event.target.value)}>{skaters.map(item => <option key={item.id} value={item.id}>{item.display_name || item.name}</option>)}</select></label>
       <label>训练日期<input className="app-input" type="date" required value={date} onChange={event => setDate(event.target.value)} /></label>
       <label>训练地点<input className="app-input" required maxLength={200} value={location} onChange={event => setLocation(event.target.value)} /></label>
       <label>训练分钟<input className="app-input" type="number" min={1} max={1440} required value={minutes} onChange={event => setMinutes(Number(event.target.value))} /></label>
@@ -66,6 +71,7 @@ export default function TrialTrainingSessions() {
     <p role="status" className="my-3">{message}</p>
     <ul className="grid gap-3">{sessions.map(item => <li className="rounded-xl border p-3" key={item.id}>
       <p>{item.session_date} · {item.location} · {item.duration_minutes} 分钟</p><p>{item.note}</p>
+      {sessionVideos?.(item.id)}
       <button type="button" className="app-pill min-h-[44px] mr-3" disabled={busy} onClick={() => {setEditing(item.id);setDate(item.session_date);setLocation(item.location);setMinutes(item.duration_minutes);setNote(item.note || "");}}>修改课次</button>
       <button type="button" className="app-pill min-h-[44px]" disabled={busy} onClick={() => void remove(item.id)}>删除课次</button>
     </li>)}</ul>

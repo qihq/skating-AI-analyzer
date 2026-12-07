@@ -1,0 +1,11 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import tailwind from 'tailwindcss';
+import autoprefixer from 'autoprefixer';
+import tailwindConfig from '../tailwind.config.js';
+const root=path.dirname(fileURLToPath(import.meta.url));
+const release=path.resolve(root,'../src');
+const content= [`${release.replaceAll('\\','/')}/**/*.{ts,tsx}`,`${root.replaceAll('\\','/')}/*.{html,tsx}`];
+export default defineConfig({root, plugins:[react()], css:{postcss:{plugins:[tailwind({...tailwindConfig,content}),autoprefixer()]}}, resolve:{alias:{'@family':release,react:path.resolve(root,'../node_modules/react'),'react-dom':path.resolve(root,'../node_modules/react-dom'),'react-router-dom':path.resolve(root,'../node_modules/react-router-dom'),axios:path.resolve(root,'../node_modules/axios')},dedupe:['react','react-dom','react-router-dom']},build:{outDir:path.resolve(root,'../../deliverables/family-studio/site'),emptyOutDir:false}});
