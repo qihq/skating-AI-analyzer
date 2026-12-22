@@ -3,6 +3,10 @@ import {afterEach, expect, it, vi} from "vitest";
 import {apiClient, type AnalysisDetail} from "../api/client";
 import {ClipReview} from "./ClipReview";
 
+vi.mock("../components/AppModeContext", () => ({
+  useAppMode: () => ({parentPin: "1234", enterParentMode: async () => {}}),
+}));
+
 vi.mock("../utils/keyframeEvidence", async importOriginal => ({
   ...await importOriginal<typeof import("../utils/keyframeEvidence")>(),
   hasCurrentJumpStages: () => true,

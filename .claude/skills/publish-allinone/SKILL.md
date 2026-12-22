@@ -1,113 +1,32 @@
 ---
 name: publish-allinone
-description: Publish the latest skating-analyzer source to GitHub, export the latest source as a Docker all-in-one image tar, and deploy that image locally. Use when asked to update GitHub, export an all-in-one image, local deploy, release/deploy the newest source, or repeat this repo's publish-and-deploy workflow.
+description: Use in this repository when asked to export the all-in-one image, deploy it locally, or commit or push release changes. Choose only the operations explicitly requested.
 ---
 
-# Publish All-in-one
+# All-in-one release
 
-Use this skill in the `skating-analyzer` repository to publish the current source, produce a Docker all-in-one image archive, and run it locally.
+Treat export, staging and commit, push, and deployment as separate permissions. An export alone ends with a verified archive. For an ambiguous release request, clarify the target and actions before changing Git state or running services.
 
-## Guardrails
+## Shared safeguards
 
-- Treat `.env`, `data/`, `backups/`, `models/`, `dist/`, `*.tar`, and `.claude/worktrees/` as local artifacts. Do not commit secrets, runtime databases, uploaded videos, model weights, or exported image tar files.
-- Commit `.claude/skills/**` when the task changes this skill. Do not commit `.claude/settings.local.json` or worktrees.
-- If the worktree contains unrelated user edits, do not revert them. Include the latest intended source changes unless the user explicitly narrows the scope.
-- Prefer PowerShell on Windows. Run commands from the repository root unless a step specifies another directory.
+- Work from this repository's root in PowerShell on Windows. Check the branch, working tree, index and relevant changes. Preserve unrelated edits and existing staged content. Verify the source and destination before acting; redact credentials.
+- Keep `.env`, `data/`, `backups/`, `models/`, `dist/`, `deliverables/`, `*.tar`, `.claude/settings.local.json` and `.claude/worktrees/` local. Protect secrets, databases, uploaded videos and weights in both Git and the image build context. Check exclusions before building.
+- Match checks to the requested release and affected areas. For a full release, use `pytest tests` in `backend` and `npm run build` in `frontend` as applicable. If required checks fail, resolve in-scope issues or report the blocker. Do not publish a failing release without explicit approval.
 
-## Standard Workflow
+## Select only requested actions
 
-1. Inspect the repository state:
+**Commit:** Review the exact paths and staged diff. Stage only approved changes, including skill changes only when in scope. Do not include unrelated staged changes. If there is nothing to commit, report that result.
 
-```powershell
-git status --short --branch
-git remote -v
-```
+**Push:** Verify the intended remote, branch and outgoing commits. Push only the authorized revision to the agreed branch. No implicit commit, force push or deployment.
 
-2. Validate the source before publishing:
-
-```powershell
-Push-Location backend
-pytest tests
-Pop-Location
-
-Push-Location frontend
-npm run build
-Pop-Location
-```
-
-3. Review what will be committed:
-
-```powershell
-git status --short
-git diff --stat
-git diff -- .gitignore .claude/skills scripts docker backend frontend ai_skating_analysis_pack README.md README.zh.md
-```
-
-4. Stage and commit the latest source changes:
-
-```powershell
-git add -A
-git status --short
-git commit -m "Update skating analyzer all-in-one release"
-```
-
-If Git reports there is nothing to commit, continue to the export and deploy steps.
-
-5. Push the current branch to GitHub:
-
-```powershell
-git push origin HEAD
-```
-
-6. Build and export the all-in-one image tar:
+**Export:** Check for conflicting image tags and output files before replacing anything. Use the repository's [export script](../../../scripts/export-allinone-image.ps1) with the release paths below. Check the reported versioned tar and `dist\skating-analyzer-allinone-latest.tar` are present and nonempty.
 
 ```powershell
 .\scripts\export-allinone-image.ps1 -ImageName skating-analyzer-allinone -ImageTag latest -OutputDir .\dist
 ```
 
-Expected output artifact:
+**Local deployment:** Verify the intended `skating-analyzer-allinone:latest` image belongs to this checkout. Check container `skating-allinone`, port `8080:80` and the data paths. Get explicit approval before stopping, removing or replacing an existing container. Avoid concurrent writers to the same data. Use an agreed alternate port if needed.
 
-```text
-dist\skating-analyzer-allinone-latest.tar
-```
+Preserve mounts `${PWD}\data:/data`, `${PWD}\backups:/backups`, `${PWD}\models:/models:ro` and, if present, `${PWD}\.env:/workspace/.env:ro`. If `.env` is absent, omit that mount; provider calls may need credentials supplied through the deployment environment. Verify container status and `curl.exe -f http://localhost:8080/api/health` on the actual port.
 
-7. Deploy the freshly built local image:
-
-```powershell
-docker rm -f skating-allinone 2>$null
-docker run -d `
-  --name skating-allinone `
-  -p 8080:80 `
-  -v "${PWD}\data:/data" `
-  -v "${PWD}\backups:/backups" `
-  -v "${PWD}\models:/models:ro" `
-  -v "${PWD}\.env:/workspace/.env:ro" `
-  skating-analyzer-allinone:latest
-```
-
-If `.env` does not exist, omit the `.env` mount and pass required environment variables through the deployment environment instead.
-
-8. Verify the local deployment:
-
-```powershell
-docker ps --filter "name=skating-allinone"
-curl.exe -f http://localhost:8080/api/health
-```
-
-Open the app at `http://localhost:8080`.
-
-## Failure Handling
-
-- If tests fail, stop before commit/push unless the user explicitly asks to publish despite failures.
-- If `docker build` fails, inspect the Dockerfile stage shown in the error and fix source/build issues before retrying.
-- If port `8080` is occupied, either stop the old `skating-allinone` container or run with another host port such as `-p 8081:80`; report the actual URL.
-- If `.env` is missing, the container can still start, but AI provider calls may fail until credentials are configured.
-
-## Final Report
-
-Report:
-
-- Branch and pushed commit hash, or state that there was nothing new to commit.
-- Test results for backend and frontend.
-- Docker image name and exported tar path.
-- Container name, health-check result, and local URL.
+Report the requested results only: relevant checks and gaps, branch and commit or push status, archive paths and image tag, or container, health result and actual local URL.

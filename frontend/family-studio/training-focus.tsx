@@ -1,31 +1,48 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useState, useRef} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
-import {Download, Save, Undo2} from 'lucide-react';
+import {Download, Play, Save, Undo2} from 'lucide-react';
 import {apiClient} from '@family/api/client';
 import {useAppMode} from '@family/components/AppModeContext';
 import {describeRequestError} from '@family/selfuse/selfuseCopy';
 
-export type FocusSource = {receipt: string; index: number};
-type Frame = {time: number; frame?: number; label?: string};
+export type FocusSource = {receipt: string; index: number; kind?: 'ai' | 'manual'};
+type Frame = {time: number; frame?: number; label?: string; receipt?: string; end?: number};
 type SelectedFrame = Frame & {frame: number; clip: string; revision: string};
 type Feedback = SelectedFrame & {completed: boolean; note: string};
-type Focus = FocusSource & {course: string; available: true; text: string; observed: string; limitation: string;
-  clip: string; frames: Frame[]; feedback?: Record<string, Feedback>};
+type Advice = FocusSource & {text: string; observed: string; limitation: string; clip: string; revision: string; range: [number, number]; frames: Frame[];
+  corrected?: boolean; historical?: boolean; camera?: string; priority?: string; checkpoint?: string; model?: string;
+  action?: string; strength?: string; strength_frames?: (Frame & {frame: number})[];
+  lesson_version?: number; drill?: string; check?: string; sources?: string[]; all_frames?: Frame[];
+  claim_frames?: Record<string, Frame[]>;
+  claim_sources?: Record<string, string[]>; disputed?: string[]; direct_disputes?: string[]; practice_unsafe?: boolean;
+  video_check?: string; comparison_frame?: (Frame & {frame: number}) | null;
+  video_observations?: {start:number|null; end:number|null; observation:string; rate?:number; frames?: Frame[]}[];
+  stages?: {phase:'start'|'change'|'finish'; observation:string; frames:(Frame & {frame:number})[]}[];
+  video_checks?: {note:string; unconfirmed:string}[];
+  local_observations?: {time:number; index:number; label:string}[];
+  image_review?: string; comparison_frames?: (Frame & {frame: number})[]};
+type Focus = Advice & {course: string; available: true; feedback?: Record<string, Feedback>};
 type FocusData = {items: (Focus | {course: string; available: false})[]; frames: SelectedFrame[]; month: string};
+type HistoryRow = {fingerprint: string; clip: string; revision: string; range: [number, number]; current: boolean; practice?: Advice;
+  observations?: {observation:string; frames:(Frame & {frame:number})[]}[]; mode:string; status:string};
 
 const api = (id: string) => `/analysis/${id}/clip-review/focus`;
 const picture = (id: string, clip: string, frame: number) => `/api/analysis/${id}/clip-review/${clip}/image/${frame}`;
-const sourcePath = (focus: Focus, frame: Frame) => `/analysis/${focus.course}?coach=${focus.receipt}&at=${frame.time}`;
+const sourcePath = (focus: Advice & {course: string}, frame: Frame) => (focus.lesson_version === 3 || (focus.all_frames ?? focus.frames).length>2) && frame.frame!==undefined
+  ? practicePath(focus.course,{...frame,frame:frame.frame,clip:focus.clip,revision:focus.revision})
+  : `/analysis/${focus.course}?coach=${frame.receipt ?? focus.receipt}&at=${frame.time}`;
 const practicePath = (id: string, frame: SelectedFrame) => `/analysis/${id}?${new URLSearchParams({clip:frame.clip,revision:frame.revision,frame:String(frame.frame)})}`;
 const frameKey = (frame: SelectedFrame) => `${frame.clip}:${frame.revision}:${frame.frame}`;
-const frameLabel = (frame: Frame) => `${frame.label ?? '原片'} · ${frame.time.toFixed(3)} 秒`;
+const frameLabel = (frame: Frame) => `${frame.receipt ? '视频' : frame.label ?? '原片'} · ${frame.time.toFixed(3)}${frame.end === undefined ? '' : `–${frame.end.toFixed(3)}`} 秒`;
+const originLabel = (focus: Advice) => focus.kind === 'ai' ? (focus.corrected ? '人工更正' : 'AI 建议 · 用户已采纳') : '人工建议';
 
-export function TrainingFocus({id, requested, refresh, onRequestDone}: {id: string;
-  requested?: FocusSource; refresh: number; onRequestDone: () => void}) {
+export function TrainingFocus({id, requested, refresh, onRequestDone, showControls, action}: {id: string; action?: string | null;
+  requested?: FocusSource; refresh: number; onRequestDone: () => void; showControls: boolean}) {
   const {parentPin, enterParentMode} = useAppMode();
   const navigate = useNavigate();
   const [data, setData] = useState<FocusData>();
-  const [origin, setOrigin] = useState('');
+  const [history, setHistory] = useState<HistoryRow[]>();
+  const [origin, setOrigin] = useState<string>();
   const [correction, setCorrection] = useState<string>();
   const [choice, setChoice] = useState('');
   const [completed, setCompleted] = useState(false);
@@ -34,25 +51,52 @@ export function TrainingFocus({id, requested, refresh, onRequestDone}: {id: stri
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const focus = data?.items.find((item): item is Focus => item.available && item.course === origin);
+  const stopPreview = useRef<() => void>(()=>{});
+  useEffect(()=>()=>stopPreview.current(),[id,action]);
   const current = data?.items.find((item): item is Focus => item.available && item.course === id);
-  const older = data?.items.filter((item): item is Focus => item.available && item.course !== id) ?? [];
+  const currentAction = current && (action === undefined
+    ? history?.some(item=>item.current && item.fingerprint === current.receipt)
+    : `${current.clip}/${current.revision}/${current.range.join(':')}` === action) ? current : undefined;
+  const currentHistory = history?.filter(item=>action === undefined ? item.current :
+    `${item.clip}/${item.revision}/${item.range.join(':')}` === action);
+  const currentLesson = currentHistory?.findLast(item=>item.practice && item.status === 'saved' && item.mode === 'lesson')?.practice;
+  const draft = currentLesson ??
+    currentHistory?.findLast(item=>item.practice && item.status === 'saved' && item.mode === 'still_images')?.practice;
+  const isLesson = draft?.lesson_version === 3;
+  const firstObservations = currentHistory?.filter(item=>item.observations?.length) ?? [];
+  const claimLinks = (key: string) => draft?.claim_frames?.[key]?.map(frame=><Link className="secondary"
+    key={frame.label} to={sourcePath({...draft,course:id},frame)}>{frameLabel(frame)}</Link>);
+  const older = data?.items.filter((item): item is Focus => item.available && !item.historical && item.course !== id) ?? [];
+  const selectedOrigin = origin ?? (!current ? older[0]?.course : undefined) ?? '';
+  const focus = older.find(item=>item.course === selectedOrigin);
   const saved = focus?.feedback?.[id];
   const chosen = data?.frames.find(frame=>frameKey(frame)===choice);
   const headers = {'X-Parent-Pin': parentPin ?? ''};
+
+  useEffect(()=>{
+    onRequestDone();setCorrection(undefined);setMessage('');setError('');
+  },[action]);
+
+  useEffect(()=>{
+    const controller = new AbortController();
+    apiClient.get<HistoryRow[]>(`/analysis/${id}/clip-review/coach-history`, {signal:controller.signal})
+      .then(({data})=>{if (!controller.signal.aborted) setHistory(data);})
+      .catch(()=>{if (!controller.signal.aborted) setHistory(undefined);});
+    return ()=>controller.abort();
+  },[id,refresh,reload]);
 
   useEffect(()=>{
     if (!parentPin) {setData(undefined);return;}
     const controller = new AbortController();
     apiClient.get<FocusData>(api(id), {signal:controller.signal, headers:{'X-Parent-Pin':parentPin}})
       .then(({data})=>{if (!controller.signal.aborted) setData(data);})
-      .catch(reason=>{if (!controller.signal.aborted) setError(describeRequestError(reason));});
+      .catch(reason=>{if (!controller.signal.aborted && reason?.response?.status !== 404) setError(describeRequestError(reason));});
     return ()=>controller.abort();
   },[id,parentPin,refresh,reload]);
 
   useEffect(()=>{
     setChoice(saved ? frameKey(saved) : '');setCompleted(!!saved?.completed);setNote(saved?.note ?? '');
-  },[origin,saved?.clip,saved?.revision,saved?.frame,saved?.note,saved?.completed]);
+  },[selectedOrigin,saved?.clip,saved?.revision,saved?.frame,saved?.note,saved?.completed]);
 
   async function write(work: () => Promise<unknown>, success: string, refreshData = true) {
     setBusy(true);setError('');setMessage('');
@@ -68,11 +112,17 @@ export function TrainingFocus({id, requested, refresh, onRequestDone}: {id: stri
       ? {...item,feedback:{...item.feedback,[id]:feedback}} : item)});
   }
 
-  function download() {
+  async function download() {
     if (!focus || !saved || !data) return;
+    const {data: latest} = await apiClient.get<FocusData>(api(id), {headers});
+    if (!latest.items.some(item=>item.available && !item.historical && item.course===focus.course && item.receipt===focus.receipt)) {
+      setData(latest);
+      setError('这条建议已被家长标错，请选择其他练法。');
+      return;
+    }
     const lines = [`${data.month} 冰上训练复盘`, '两段动作对照，不判断进步。', '', `下次训练：${focus.text}`,
-      `人工核对：${focus.observed}`, `不能确认：${focus.limitation || '未记录'}`,
-      ...focus.frames.map(frame=>`${frameLabel(frame)} ${location.origin}${sourcePath(focus,frame)}`),
+      `${originLabel(focus)} · ${focus.kind === 'ai' ? 'AI 观察' : '人工核对'}：${focus.observed}`, `不能确认：${focus.limitation || '未记录'}`,
+      ...(focus.all_frames ?? focus.frames).map(frame=>`${frameLabel(frame)} ${location.origin}${sourcePath(focus,frame)}`),
       '', `本课：${frameLabel(saved)} ${location.origin}${practicePath(id,saved)}`, `练习：${saved.completed ? '已做' : '待做'}`,
       `复盘备注：${saved.note || '未记录'}`];
     const url = URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}));
@@ -80,33 +130,147 @@ export function TrainingFocus({id, requested, refresh, onRequestDone}: {id: stri
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
+  if (!draft && !firstObservations.length && !currentAction && !focus && !showControls) return null;
+  const adopted = current?.receipt === draft?.receipt && current?.index === draft?.index && current?.kind === draft?.kind;
+  const samePictures = draft?.strength_frames?.length === draft?.frames.length &&
+    draft?.strength_frames?.every((f,i)=>f.frame === draft.frames[i].frame);
   return <section className="tool-pane" aria-label="下次训练重点">
     <h3>下次训练重点</h3>
-    {!parentPin ? <button className="secondary" onClick={()=>void enterParentMode()}>进入家长模式</button> : <>
+    {draft && <section key={draft.receipt} aria-label={isLesson && draft.drill ? 'AI 练法' : '动作观察'}
+      style={{display:'grid',gap:10,gridTemplateColumns:'minmax(0,1fr)'}}>
+      <p><strong>{isLesson ? `AI 综合 · ${draft.sources?.join('＋')}` : draft.kind === 'ai' ? '历史 AI 观察' : '人工核对'}</strong>{draft.model && ` · ${draft.model}`}</p>
+      {draft.historical && <p role="status">{draft.practice_unsafe ? '画面无法支持这份练法。' : '家长指出这份评价的依据有误。'}旧练法保留供回看，不能再采纳。
+        {' '}<a href="#coach-review">去 AI 评价重新核对</a></p>}
+      {[
+        ['action', '做了什么', draft.action],
+        ['strength', '做得好', draft.strength],
+        ['priority', draft.drill ? '下次先关注' : '下次观察', draft.priority],
+        ['drill', '上冰怎么练', isLesson ? draft.drill : undefined],
+        ['checkpoint', '怎么看练对了', isLesson ? draft.check : undefined],
+      ].map(([key,label,content])=>content && <div key={key} aria-label={label}>
+        <strong>{label}：</strong>{content}{claimLinks(key!)}
+        {draft.disputed?.includes(key!) && <small>画面有出入</small>}
+        {isLesson && <button type="button" className="secondary" disabled={busy}
+          aria-label={`${draft.direct_disputes?.includes(key!) ? '撤销标错' : '这句看错了'} · ${label}`}
+          onClick={()=>parentPin ? void write(()=>apiClient.put(
+            `/analysis/${id}/clip-review/${draft.clip}/coach/lesson-check`,
+            {receipt:draft.receipt,claim:key,disputed:!draft.direct_disputes?.includes(key!)},{headers}),
+            draft.direct_disputes?.includes(key!) ? '已撤销标错。' : '已标错。可以到 AI 评价重新核对。')
+            : void enterParentMode()}>
+          {draft.direct_disputes?.includes(key!) ? '撤销标错' : '这句看错了'}
+        </button>}
+      </div>)}
+      {!!draft.strength_frames?.length && <div role="group" aria-label="做得好的画面"
+        style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
+        {draft.strength_frames.map(f=><Link key={f.frame} style={{display:'grid',gap:4,textAlign:'center'}}
+          to={practicePath(id,{...f,clip:draft.clip,revision:draft.revision})}>
+          <img style={{width:'100%',height:156,objectFit:'contain'}} alt="" src={picture(id,draft.clip,f.frame)}/>
+          <span>{frameLabel(f)}</span>
+        </Link>)}
+      </div>}
+      {!isLesson && <p>{draft.text}</p>}
+      {draft.stages?.length ? <ul style={{display:'grid',gap:8,paddingInlineStart:20}}>
+        {draft.stages.map(({phase,observation,frames})=><li key={phase}>
+          <strong>{({start:'开始',change:'动作变化',finish:'结束'})[phase]}　</strong>{observation}{' '}
+          {frames.map(f=><Link key={f.frame} className="secondary"
+            to={practicePath(id,{...f,clip:draft.clip,revision:draft.revision})}>{frameLabel(f)}</Link>)}
+        </li>)}
+      </ul> : <p><strong>画面观察：</strong>{draft.observed}</p>}
+      {(draft.frames.length>=2 || !!draft.frames[0]?.end) && <div style={{display:'grid',gridTemplateColumns:`repeat(${Math.min(3,draft.frames.length)},minmax(0,1fr))`,gap:8}}>
+        {!samePictures && draft.frames.map(f=>f.frame!==undefined && <Link key={f.time} to={sourcePath({...draft,course:id,available:true},f)}>
+          <img style={{width:'100%',height:132,objectFit:'contain'}} alt={frameLabel(f)} src={picture(id,draft.clip,f.frame)}/></Link>)}
+        <button type="button" style={{gridColumn:'1/-1'}} className="secondary" onClick={()=>{
+          const v=document.querySelector<HTMLVideoElement>('.screen-side video');
+          if(!v) return;
+          stopPreview.current();
+          const rate=v.playbackRate;
+          const end=Math.min(v.duration,Math.max(...draft.frames.map(f=>f.end ?? f.time+.4)));
+          const tick=()=>{if(v.currentTime>=end){v.pause();v.currentTime=end;}};
+          const stop=()=>{v.removeEventListener('timeupdate',tick);v.removeEventListener('pause',stop);v.playbackRate=rate;stopPreview.current=()=>{};};
+          stopPreview.current=stop;
+          v.currentTime=Math.max(0,draft.frames[0].time-.35);v.playbackRate=.5;
+          v.addEventListener('timeupdate',tick);v.addEventListener('pause',stop);
+          v.scrollIntoView({block:'nearest'});void v.play().catch(stop);
+        }}><Play size={16}/>半速回看 {draft.frames.map(f=>f.label).join(' 至 ')}</button>
+      </div>}
+      {draft.video_check && !draft.image_review && !draft.stages && <p><strong>视频与原图对照：</strong>{draft.video_check}</p>}
+      {draft.comparison_frame && <Link className="secondary" to={practicePath(id, {
+        ...draft.comparison_frame, clip:draft.clip, revision:draft.revision,
+      })}><Play size={16}/>回看低姿候选 · {frameLabel(draft.comparison_frame)}</Link>}
+      {draft.camera && <p><strong>下次拍摄：</strong>{draft.camera}</p>}
+      {(draft.image_review || !!draft.video_observations?.length || !!draft.local_observations?.length) && <details>
+        <summary style={{cursor:'pointer',minHeight:44,paddingBlock:10,fontWeight:600}}>视频原话与本机定位</summary>
+        {draft.local_observations?.map(m=><p key={m.index}><strong>本机定位　</strong>
+          <Link to={practicePath(id,{frame:m.index,time:m.time,clip:draft.clip,revision:draft.revision})}>
+            原片 {m.time.toFixed(3)} 秒</Link>　{m.label}</p>)}
+        {draft.video_observations?.map(({start,end,observation,rate,frames})=><p key={`${start}:${end}:${observation}`}>
+          <strong>{rate === .5 ? '半速视频原话' : '原速视频原话'}　</strong>
+          {start !== null && end !== null ? `片内 ${start}–${end} 秒　` : ''}「{observation}」
+          {frames?.map(f=><Link key={f.label} className="secondary"
+            to={sourcePath({...draft,course:id},f)}>{frameLabel(f)}</Link>)}</p>)}
+        {draft.video_checks?.map(({note,unconfirmed})=><p key={note}><strong>人工复看　</strong>{note}{unconfirmed && ` ${unconfirmed}`}</p>)}
+        {draft.image_review && <p><strong>图片模型观察：</strong>{draft.image_review}</p>}
+        <p>{draft.video_check}</p>
+        <div role="group" aria-label="模型对照原画" style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          {draft.comparison_frames?.map(f=><Link key={f.frame} className="secondary"
+            to={practicePath(id,{...f,clip:draft.clip,revision:draft.revision})}>
+            <Play size={16}/>{frameLabel(f)}</Link>)}
+        </div>
+      </details>}
+      <p><strong>看不清：</strong>{draft.limitation}</p>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{draft.frames.map(frame=><Link className="secondary" key={frame.time}
+        to={sourcePath({...draft,course:id,available:true},frame)}>
+        {frame.label === draft.checkpoint ? '回看练法依据' : '回看观察依据'} · {frameLabel(frame)}</Link>)}</div>
+      {!draft.historical && (adopted ? <p role="status">用户已采纳{current?.corrected ? '，练法已人工更正。' : '。'}</p> : (!isLesson || draft.drill) && <button type="button" className="primary" disabled={busy}
+        onClick={()=>parentPin ? void write(async()=>{
+          const {data: focus} = await apiClient.put<Advice>(api(id),{receipt:draft.receipt,index:draft.index,kind:draft.kind},{headers});
+          setData(prev=>prev && {...prev,items:[{...focus,course:id,available:true},...prev.items.filter(item=>item.course!==id)]});
+        },'练法已采纳。') : void enterParentMode()}><Save size={16}/>{parentPin ? '采纳为下次训练重点' : '进入家长模式后采纳'}</button>)}
+    </section>}
+    {!draft && firstObservations.length > 0 && <section aria-label="已收到的 AI 观察">
+      {firstObservations.map(item=><div key={item.fingerprint}>
+        <p><strong>{item.mode === 'video' ? '视频观察 · 模型描述待核对' : '图片观察'}</strong></p>
+        {item.observations?.map(({observation, frames}, index)=><p key={index}>{observation}{' '}
+          {frames.map(frame=><Link key={frame.frame} className="secondary"
+            to={practicePath(id,{...frame,clip:item.clip,revision:item.revision})}>{frameLabel(frame)}</Link>)}</p>)}
+      </div>)}
+    </section>}
+    {!draft && !firstObservations.length && showControls && action && history && <p role="status">当前动作待分析。以前的回答仍可在本课历史里回看。</p>}
+    {!parentPin ? !draft && <button className="secondary" onClick={()=>void enterParentMode()}>进入家长模式</button> : <>
       {requested && <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         <button className="primary" disabled={busy} onClick={async()=>{
           if (await write(()=>apiClient.put(api(id),requested,{headers}),'训练重点已保存。')) onRequestDone();
         }}><Save size={16}/>确认加入下次训练</button>
         <button className="secondary" disabled={busy} onClick={onRequestDone}>取消</button>
       </div>}
-      {!current && !!data && !requested && <p>本课还没有训练重点。</p>}
+      {!current && !!data && !requested && !draft && !focus && <p>本课还没有训练重点。</p>}
       {data?.items.some(item=>!item.available) && <p>有一条旧建议已失效，暂不用于练习。</p>}
-      {current && <>
-        <p>{current.text}</p>
+      {current?.historical ? <>
+        <details><summary>历史采纳记录 · 仅供回看</summary>{!!current.disputed?.length && <p>家长已指出这条建议的画面依据有争议。</p>}<p>{current.text}</p>
+          {current.frames.map(f=><Link key={f.time} to={sourcePath(current,f)}>{frameLabel(f)}</Link>)}
+        </details>
+        <button className="secondary" disabled={busy}
+          onClick={()=>void write(()=>apiClient.delete(api(id),{headers}),'训练重点已撤回。')}><Undo2 size={16}/>撤回历史训练重点</button>
+      </> : current && (currentAction ? <>
+        <p><strong>已存训练重点 · {originLabel(current)}：</strong>{current.text}</p>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{current.frames.map(frame=><Link className="secondary" key={frame.time} to={sourcePath(current,frame)}>回看 {frameLabel(frame)}</Link>)}</div>
         <label>更正训练重点<textarea maxLength={240} value={correction ?? current.text} onChange={e=>setCorrection(e.target.value)}/></label>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
           <button className="secondary" disabled={busy || !correction?.trim() || correction===current.text} onClick={async()=>{
-            if (await write(()=>apiClient.put(api(id),{receipt:current.receipt,index:current.index,text:correction},{headers}),'更正已保存。')) setCorrection(undefined);
+            if (await write(()=>apiClient.put(api(id),{receipt:current.receipt,index:current.index,kind:current.kind,text:correction},{headers}),'更正已保存。')) setCorrection(undefined);
           }}><Save size={16}/>保存更正</button>
           <button className="secondary" disabled={busy} onClick={()=>void write(()=>apiClient.delete(api(id),{headers}),'训练重点已撤回。')}><Undo2 size={16}/>撤回训练重点</button>
         </div>
-      </>}
-      {older.length>0 && <label>带入另一课的训练重点<select value={origin} onChange={e=>{setOrigin(e.target.value);setMessage('');}}>
+      </> : <details><summary>本课另一段已存训练重点</summary>
+        <p>{current.text}</p>
+        {current.frames.map(frame=><Link className="secondary" key={frame.time} to={sourcePath(current,frame)}>回看 {frameLabel(frame)}</Link>)}
+      </details>)}
+      {older.length>0 && <label>带入另一课的训练重点<select value={selectedOrigin} onChange={e=>{setOrigin(e.target.value);setMessage('');}}>
         <option value="">选择训练重点</option>{older.map(item=><option key={item.course} value={item.course}>{item.text}</option>)}
       </select></label>}
       {focus && <>
-        <p>{focus.text}</p><p>人工核对：{focus.observed}</p>{focus.limitation && <p>不能确认：{focus.limitation}</p>}
+        <p><strong>上次训练 · {originLabel(focus)}：</strong>{focus.text}</p>
+        <p>{focus.kind === 'ai' ? 'AI 观察' : '人工核对'}：{focus.observed}</p>{focus.limitation && <p>不能确认：{focus.limitation}</p>}
         <p>两段动作对照，不判断进步。</p>
         <label>本课核对帧<select value={choice} onChange={e=>{
           setChoice(e.target.value);const frame=data?.frames.find(f=>frameKey(f)===e.target.value);if(frame) navigate(practicePath(id,frame),{replace:true});
@@ -128,7 +292,7 @@ export function TrainingFocus({id, requested, refresh, onRequestDone}: {id: stri
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
           <button className="primary" disabled={busy || !chosen} onClick={()=>chosen && void write(()=>saveFeedback(focus,chosen),
             '复盘已保存。',false)}><Save size={16}/>保存复盘</button>
-          {saved && <button className="secondary" onClick={download}><Download size={16}/>导出本次复盘</button>}
+          {saved && <button className="secondary" disabled={busy} onClick={()=>void write(download,'',false)}><Download size={16}/>导出本次复盘</button>}
         </div>
       </>}
     </>}

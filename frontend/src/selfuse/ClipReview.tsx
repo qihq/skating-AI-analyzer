@@ -1,8 +1,8 @@
-import {useEffect, useState, type RefObject, type PointerEvent} from "react";
+import {useEffect, useRef, useState, type RefObject, type PointerEvent} from "react";
 import {apiClient, type AnalysisDetail, type MediaManifest} from "../api/client";
 import type {IceMediaPlayerHandle} from "../media/IceMediaPlayer";
 import {describeRequestError, hasSourceTime} from "./selfuseCopy";
-import {ClipCoach} from "./ClipCoach";
+import {ClipCoach, figureSource} from "./ClipCoach";
 import {CoachHistory} from "./CoachHistory";
 import JumpStoryboard, {type JumpStage, type StoryFrame} from "../components/JumpStoryboard";
 
@@ -23,12 +23,17 @@ type Clip = {key: string; window: [number, number]; frames: Frame[]; anchor: num
   coach_crops?: Record<string, Record<string, Box>>;
   coach_image_frames?: Record<string, Record<string, number[]>>;
   review_representatives?: (number | null)[];
-  tracking_status?: "running" | "interrupted";
+  local_comparison?: number[];
+  tracking_status?: "running" | "interrupted"; progress?: string;
   jump_story_manual?: Record<string, Partial<Record<JumpStage, number>>>;
-  jump_sequences?: Record<string, Record<string, {image?: string; size?: [number, number];
-    figures?: {index: number; point: [number, number]}[]; indexes: number[]; manually_reviewed?: boolean; reason?: string}>>;
+  motion_frames?: number[]; hip_path?: {index:number; segment:string; x:number; y:number}[];
+  motion_marks?: {index:number; label:string; time:number; clip_time:number; stage?:JumpStage}[];
+  jump_attempts?: {start:number; end:number; peak:number}[];
+  jump_sequences?: Record<string, Record<string, {image?: string; coach_image?: string; size?: [number, number]; continuous_identity?: boolean;
+    figures?: {index: number; point: [number, number]; target_status?: string}[]; indexes: number[]; manually_reviewed?: boolean; reason?: string}>>;
   review_rows: Record<string, Row[]>};
-type State = {active: string | null; clips: Record<string, Clip>};
+type State = {active: string | null; clips: Record<string, Clip>; discovery_complete?: boolean;
+  discover_status?: string; discovery_interrupted?: boolean};
 
 const stages = {unmarked: "未标", preparation: "准备", takeoff: "起跳", airborne: "腾空", landing: "落冰", other: "其他／待确认"};
 const statuses: Record<string,string> = {manual_anchor: "人工锚点（单帧选择）", associated: "自动跟随（相邻帧支持）", not_run: "未运行跟踪",
@@ -47,15 +52,18 @@ const reasons: Record<string,string> = {candidate_evidence_missing: "候选身�
 const emptyNote = {stage: "unmarked", note: ""};
 const uncertainDistal = new Set([15,16,17,18,19,20,21,22,27,28,29,30,31,32]);
 
-export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onHistoryChange, search = location.search}: {id: string; player: RefObject<IceMediaPlayerHandle | null>; onMark: () => void; manifest?: MediaManifest | null; analysis?: AnalysisDetail; search?: string;
-  onFocus?: (receipt: string, index: number) => void; onHistoryChange?: () => void}) {
+export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onHistoryChange, onActionChange, search = location.search}: {id: string; player: RefObject<IceMediaPlayerHandle | null>; onMark: () => void; manifest?: MediaManifest | null; analysis?: AnalysisDetail; search?: string;
+  onFocus?: (receipt: string, index: number) => void; onHistoryChange?: () => void; onActionChange?: (scope: string | null) => void}) {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const base = `/analysis/${encodeURIComponent(id)}/clip-review`;
   const query = new URLSearchParams(search);
   const clipLink = query.get('clip');
   const revisionLink = clipLink === null ? null : query.get('revision');
   const frameLink = clipLink === null ? null : query.get('frame');
+  const firstUpload = query.has('discover') && clipLink === null;
   const [state, setState] = useState<State>();
+  const discoveryStarted = useRef(false);
+  const sequenceStarted = useRef("");
   const [disabled, setDisabled] = useState(false);
   const [requestBusy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -84,21 +92,29 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
   const [linkedTime, setLinkedTime] = useState<number | null>(null);
   const [sequenceDraft, setSequenceDraft] = useState<{scope: string; indexes: number[]; reviewed: boolean}>();
   const clip = state?.active ? state.clips[state.active] : undefined;
-  const busy = requestBusy || (clip?.tracking_status === "running" ? "正在跟踪滑手…" : "");
+  const busy = requestBusy || state?.discover_status || (clip?.tracking_status === "running" ? "正在跟踪滑手…" : "");
   const revision = clip && revisionKey ? clip.revisions[revisionKey] : undefined;
   const historical = !!revision && revisionKey !== clip?.active_revision;
   const coachRange = historical ? revision.saved_review_range : clip?.review_range;
   const sequenceScope = `${clip?.key}/${revisionKey}/${coachRange?.join(":")}`;
+  const actionScope = clip && revisionKey && coachRange && !historical ? sequenceScope : null;
+  useEffect(()=>{if (state) onActionChange?.(actionScope);},[!!state,actionScope,onActionChange]);
   const draft = sequenceDraft?.scope === sequenceScope ? sequenceDraft : undefined;
   const frame = clip?.frames[index];
   const rows = revisionKey ? clip?.review_rows[revisionKey] : undefined;
   const row = rows?.[index];
   const manualStory: Partial<Record<JumpStage, StoryFrame>> = {};
+  const automaticStory: Partial<Record<JumpStage, StoryFrame>> = {};
   if (clip && revisionKey) {
     const [first, last] = coachRange ?? [0, clip.frames.length - 1];
     for (const [stage, i] of Object.entries(clip.jump_story_manual?.[revisionKey] ?? {})) {
       if (i >= first && i <= last) manualStory[stage as JumpStage] = {
         frame: `F${i+1}`, image: `/api${base}/${clip.key}/image/${i}`, time: clip.frames[i].seek_time,
+      };
+    }
+    for (const mark of historical ? [] : clip.motion_marks ?? []) {
+      if (mark.stage) automaticStory[mark.stage] = {
+        frame: `F${mark.index+1}`, image: `/api${base}/${clip.key}/image/${mark.index}`, time: mark.time,
       };
     }
   }
@@ -125,7 +141,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
         setIndex(linked ? savedIndex : loaded.review_range?.[0] ?? loaded.anchor);
         setRangeStart(loaded.review_range?.[0] ?? null);
         setRangeEnd(loaded.review_range?.[1] ?? null);
-        setEditing(false);
+        setEditing(Boolean(loaded && !loaded.active_revision && firstUpload && data.discovery_complete));
         setCropping(false);setPlaying(false);setLoop(null);
         setAnchor(loaded.frames[loaded.anchor].playback_time.toFixed(3));
         setStart(String(loaded.window[0]));
@@ -139,6 +155,81 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
     });
     return () => controller.abort();
   }, [base,clipLink,revisionLink,frameLink]);
+
+  async function discover() {
+    discoveryStarted.current = true;
+    setError(""); setBusy("正在从原片找滑手和动作…");
+    try {
+      const {data} = await apiClient.post<State>(`${base}/discover`, {}, {timeout:1195000});
+      const found = data.active ? data.clips[data.active] : undefined;
+      setState(data);
+      if (!found) return;
+      setRevisionKey(found.active_revision);
+      setStart(String(found.window[0]));setEnd(String(found.window[1]));
+      setAnchor(found.frames[found.anchor].playback_time.toFixed(3));
+      setIndex(found.review_range?.[0] ?? found.anchor);
+      setRangeStart(found.review_range?.[0] ?? null);setRangeEnd(found.review_range?.[1] ?? null);
+      setEditing(!found.active_revision);setView(found.active_revision ? "pose" : "boxes");
+    } catch (e) {setError(describeRequestError(e));}
+    finally {setBusy("");}
+  }
+
+  useEffect(() => {
+    if (firstUpload && state && !state.discovery_complete && !state.active && !state.discover_status && !state.discovery_interrupted &&
+        !discoveryStarted.current) void discover();
+  }, [firstUpload,state]);
+
+  useEffect(() => {
+    if (!state?.discover_status && requestBusy !== "正在从原片找滑手和动作…") return;
+    const controller = new AbortController();
+    const timer = window.setInterval(() => {
+      void apiClient.get<State>(base, {signal:controller.signal,timeout:8000}).then(({data}) => {
+        if (data.discovery_complete && !data.discover_status) {
+          const saved = data.active ? data.clips[data.active] : undefined;
+          if (saved) {
+            setRevisionKey(saved.active_revision);
+            setIndex(saved.review_range?.[0] ?? saved.anchor);
+            setRangeStart(saved.review_range?.[0] ?? null);
+            setRangeEnd(saved.review_range?.[1] ?? null);
+            setEditing(!saved.active_revision);setView(saved.active_revision ? "pose" : "boxes");
+            setStart(String(saved.window[0]));setEnd(String(saved.window[1]));
+            setAnchor(saved.frames[saved.anchor].playback_time.toFixed(3));
+          }
+          setState(data);
+        } else {
+          const provisional = data.active ? data.clips[data.active] : undefined;
+          if (provisional && !clip && provisional.frames.length) {
+            setIndex(provisional.anchor);
+            setStart(String(provisional.window[0]));
+            setEnd(String(provisional.window[1]));
+            setAnchor(provisional.frames[provisional.anchor].playback_time.toFixed(3));
+          }
+          setState(current=>current && (provisional && !current.active ? data : {...current,
+            discover_status:data.discover_status,discovery_interrupted:data.discovery_interrupted}));
+        }
+      }).catch(()=>{});
+    }, 3000);
+    return ()=>{window.clearInterval(timer);controller.abort();};
+  }, [base,Boolean(state?.discover_status),requestBusy,Boolean(clip)]);
+
+  useEffect(() => {
+    if (!firstUpload || !state?.discovery_complete || !clip || !revisionKey || !coachRange || historical ||
+        requestBusy || !clip.jump_attempts?.length || !clip.motion_frames || clip.motion_frames.length < 3 ||
+        sequenceStarted.current === sequenceScope || clip.jump_sequences?.[revisionKey]?.[coachRange.join(":")]) return;
+    sequenceStarted.current = sequenceScope;
+    void saveAutomaticSequence();
+  }, [firstUpload,state?.discovery_complete,sequenceScope,requestBusy]);
+
+  async function saveAutomaticSequence() {
+    if (!clip || !revisionKey || !coachRange || !clip.motion_frames) return;
+    setError("");setPlaying(false);setBusy("正在对齐冰场和分离滑手…");
+    try {
+      const {data} = await apiClient.put<State>(`${base}/${clip.key}/jump-sequence`, {
+        revision:revisionKey,range:coachRange,indexes:clip.motion_frames,automatic:true}, {timeout:120000});
+      setState({...data,active:clip.key});
+    } catch (e) {setError(describeRequestError(e));}
+    finally {setBusy("");}
+  }
 
   useEffect(() => {
     if (linkedTime === null) return;
@@ -157,7 +248,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
   }, [linkedTime,manifest,player]);
 
   useEffect(() => {
-    if (!clip || clip.tracking_status !== "running") return;
+    if (!clip || (clip.tracking_status !== "running" && !/跟踪|分析采样帧/.test(requestBusy))) return;
     const key = clip.key;
     const controller = new AbortController();
     let timer: number;
@@ -166,6 +257,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
         const {data} = await apiClient.get<State>(base, {signal:controller.signal, timeout:10000});
         if (controller.signal.aborted) return;
         const updated = data.clips[key];
+        if (updated?.progress !== clip.progress) setState({...data, active:key});
         if (updated?.tracking_status !== "running") {
           setState({...data, active:key});
           setRevisionKey(updated.active_revision);
@@ -178,7 +270,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
     };
     timer = window.setTimeout(poll, 2500);
     return () => {controller.abort();window.clearTimeout(timer);};
-  }, [base, clip]);
+  }, [base, clip, requestBusy]);
 
   useEffect(() => {setMark(clip?.annotations[String(index)] ?? emptyNote);}, [clip, index]);
   useEffect(() => {setNotice("");}, [index]);
@@ -215,7 +307,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
           const choice = target.clips[found.key].active_revision;
           setState(target);setRevisionKey(choice);setIndex(data.preview_index);setRangeStart(found.review_range?.[0] ?? null);setRangeEnd(found.review_range?.[1] ?? null);
           setEditing(false);setBox(null);setChoice(null);setView("pose");
-          const {data:tracked} = await apiClient.post<State>(`${base}/${found.key}/track-selection`, {revision:choice}, {timeout:595000});
+          const {data:tracked} = await apiClient.post<State>(`${base}/${found.key}/track-selection`, {revision:choice}, {timeout:1195000});
           setState(tracked);setRevisionKey(tracked.clips[found.key].active_revision);
           return;
         }
@@ -234,8 +326,11 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
     try {
       const {data} = await apiClient.post<State>(continueRevision ? `${base}/${clip.key}/track-selection` : `${base}/analyze`,
         continueRevision ? {revision:continueRevision} : {clip:clip.key, index, revision:parent,
-          candidate:choice, box, frame_sha:frame.image_sha256, reanchor, selection_only:selectionOnly}, {timeout:595000});
+          candidate:choice, box, frame_sha:frame.image_sha256, reanchor, selection_only:selectionOnly}, {timeout:1195000});
       setState(data); setRevisionKey(data.clips[clip.key].active_revision);
+      const found = data.clips[clip.key];
+      setRangeStart(found.review_range?.[0] ?? null);setRangeEnd(found.review_range?.[1] ?? null);
+      if (found.jump_attempts?.length) setIndex(found.review_range?.[0] ?? found.anchor);
       setEditing(false);setSelectionOnly(false);setView("pose");
     } catch (e) {setError(describeRequestError(e));}
     finally {setBusy("");}
@@ -284,11 +379,12 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
     finally {setBusy("");}
   }
 
-  async function saveReviewRange() {
-    if (!clip || rangeStart === null || rangeEnd === null || rangeStart >= rangeEnd) return;
+  async function saveReviewRange(first = rangeStart, last = rangeEnd) {
+    if (!clip || first === null || last === null || first >= last) return;
     setError("");setPlaying(false);setBusy("正在保存动作范围…");
     try {
-      const {data} = await apiClient.put<State>(`${base}/${clip.key}/review-range`, {start:rangeStart, end:rangeEnd});
+      const {data} = await apiClient.put<State>(`${base}/${clip.key}/review-range`, {start:first, end:last});
+      setRangeStart(first);setRangeEnd(last);
       setState({...data, active:clip.key});setNotice("已保存动作范围");
     } catch (e) {setError(describeRequestError(e));}
     finally {setBusy("");}
@@ -332,6 +428,14 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
 
   return <section aria-labelledby="clip-review-heading" className="app-card" style={{padding:20, display:"grid", gap:12}}>
     <h2 id="clip-review-heading" style={{fontSize:18, fontWeight:700, margin:0}}>AI 片段复盘</h2>
+    {firstUpload && (!clip || state?.discovery_interrupted) && !state?.discover_status &&
+      <button type="button" className={control} disabled={!state || !!busy} onClick={()=>void discover()}>
+        {state?.discovery_interrupted ? "继续查找动作" : "自动找动作"}</button>}
+    {firstUpload && state?.discovery_complete && !busy && !clip?.jump_attempts?.length &&
+      <p role="status">{editing ? "画面里有多位滑手，请点选你要看的那一位。" :
+        clip?.active_revision ? "暂未找到可靠的跳跃。可回看已经跟住的滑行片段，或请 AI 只评价这段能看清的动作。" :
+          "暂未找到能可靠定位的跳跃，可用原片或手动选段继续复看。"}</p>}
+    <details open={!firstUpload}><summary>手动选段</summary>
     <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center"}}>
       <label>起点（秒） <input className="app-input" style={{width:84}} type="number" min="0" step="any" value={start} onChange={e=>setStart(e.target.value)}/></label>
       <label>终点（秒） <input className="app-input" style={{width:84}} type="number" min="0" step="any" placeholder="片尾" value={end} onChange={e=>setEnd(e.target.value)}/></label>
@@ -344,8 +448,8 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
       }}>用播放位置选人</button>
       <button type="button" className={control} disabled={!state || !!busy || cropping} onClick={()=>void prepare(Number(start), "sample")}>准备原帧</button>
       <button type="button" className={control} disabled={!state || !!busy || cropping} onClick={()=>void prepare(Number(anchor), "detect")}>AI 检测滑手</button>
-    </div>
-    {busy && <p role="status" style={{margin:0}}>{busy}</p>}
+    </div></details>
+    {(busy || state?.discover_status) && <p role="status" style={{margin:0}}>{state?.discover_status ?? clip?.progress ?? busy}</p>}
     {!busy && clip?.tracking_status === "interrupted" && <p role="status">上次跟踪中断。选人已保存，可点「跟踪并分析这段」继续。</p>}
     {error && <p role="alert" style={{margin:0}}>{error}</p>}
     {!!state && Object.keys(state.clips).length > 0 && <CoachHistory base={base} search={search} refresh={historyRefresh} onFocus={onFocus} onEvidence={(entry, i, time)=>{
@@ -359,35 +463,68 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
       setRevisionKey(entry.revision);setIndex(i ?? saved.anchor);setEditing(false);setCropping(false);
       setPlaying(false);setLoop(null);setLinkedTime(time);
     }}/>}
-    {analysis?.action_type === "跳跃" && clip && revisionKey && coachRange && (()=>{
+    {(analysis?.action_type === "跳跃" || !!clip?.jump_attempts?.length) && clip && revisionKey && coachRange && (()=>{
       const sequence = clip.jump_sequences?.[revisionKey]?.[coachRange.join(":")];
-      const ids = sequence?.indexes ?? clip.coach_image_frames?.[revisionKey]?.[coachRange.join(":")];
+      const ids = sequence?.indexes ?? clip.coach_image_frames?.[revisionKey]?.[coachRange.join(":")] ?? (!historical ? clip.motion_frames : undefined);
+      const proposed = !historical && (clip.motion_frames?.length ?? 0) >= 3 ? clip.motion_frames : undefined;
+      const hips = !historical ? clip.hip_path ?? [] : [];
+      const closeFrames = new Set<number>(ids);
+      if (!historical && clip.motion_marks?.length) {
+        const peak = clip.motion_marks[0].index;
+        for (const i of [coachRange[0], peak-1, peak, peak+1, coachRange[1]]) {
+          if (i >= coachRange[0] && i <= coachRange[1] && rows?.[i]?.box && clip.frames[i].seek_time !== null) closeFrames.add(i);
+        }
+      }
       const seek = (i: number) => {setIndex(i);setView("original");setPlaying(false);setLoop(null);setLinkedTime(clip.frames[i].seek_time);};
       return <section aria-label={sequence?.image ? "同一冰场跳跃分解图" : "跳跃逐帧对照"} style={{display:"grid",gap:8}}>
         <h3 style={{margin:0}}>{sequence?.image ? "同一冰场跳跃分解图" : "跳跃逐帧对照"}</h3>
+        {!historical && !editing && !!clip.jump_attempts?.length && <div aria-label="自动发现的动作区间"
+          style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+          {clip.jump_attempts.map(({start:first,end:last,peak},n)=><button type="button" className={control}
+            key={peak} disabled={!!busy} aria-pressed={coachRange[0]===first && coachRange[1]===last} onClick={()=>{
+              if (coachRange[0]!==first || coachRange[1]!==last) void saveReviewRange(first,last);
+              seek(peak);
+            }}>动作候选 {n+1} · {clip.frames[first].seek_time?.toFixed(3)}–{clip.frames[last].seek_time?.toFixed(3)} 秒</button>)}
+        </div>}
         {sequence?.image && sequence.figures && sequence.size ? <>
           <p style={{margin:0}}>多个身影是同一人的不同时刻。{sequence.manually_reviewed && "部分原帧由人工核对，自动跟踪缺口仍保留。"}</p>
-          <figure style={{position:"relative",margin:0,maxWidth:960}}>
+          <figure style={{position:"relative",margin:"36px 0 0",maxWidth:960,containerType:"inline-size"}}>
             <img src={`/api${base}/${clip.key}/jump-sequence/${sequence.image}`} alt="同一冰场背景上，同一滑手的多个实际身影"
               style={{display:"block",width:"100%",aspectRatio:sequence.size.join("/")}}/>
-            {sequence.figures.map(({index:i,point},n)=><button type="button" className={control} key={i}
-              style={{position:"absolute",left:`${100*point[0]/sequence.size![0]}%`,top:`${100*point[1]/sequence.size![1]}%`,
-                transform:"translate(-50%,-50%)",minWidth:32,minHeight:32,padding:2,background:"#111827",color:"white",border:"2px solid white"}}
+            {sequence.figures.map(({index:i,point},n)=><button type="button" key={i}
+              style={{position:"absolute",left:`clamp(18px, ${100*point[0]/sequence.size![0]}%, 100% - 18px)`,top:`${100*point[1]/sequence.size![1]}%`,
+                transform:"translate(-50%,-50%)",width:36,height:44,padding:0,background:"transparent",border:0}}
               aria-label={`身影 ${n+1} · F${i+1} · ${clip.frames[i].seek_time?.toFixed(3)} 秒`} aria-pressed={index===i}
-              onClick={()=>seek(i)}>{n+1}</button>)}
+              onClick={()=>seek(i)}>
+              <span style={{position:"absolute",top:`calc(50% - ${100*point[1]/sequence.size![0]}cqw - 32px)`,
+                width:26,lineHeight:"26px",borderRadius:6,background:index===i?"var(--action, #184f3d)":"var(--tint, #e6eee5)",
+                color:index===i?"var(--on, white)":"var(--ink, #182721)"}}>{n+1}</span>
+            </button>)}
           </figure>
-          <div aria-label="分解图时间轴" style={{display:"flex",gap:6,flexWrap:"wrap"}}>{sequence.figures.map(({index:i},n)=><button
+          <div aria-label="分解图时间轴" style={{display:"flex",gap:6,flexWrap:"wrap"}}>{sequence.figures.map(({index:i,target_status},n)=><button
             type="button" className={control} key={i} aria-pressed={index===i} onClick={()=>seek(i)}>
-            {n+1} · F{i+1} · {clip.frames[i].seek_time?.toFixed(3)} 秒</button>)}</div>
+            {n+1} · F{i+1} · {clip.frames[i].seek_time?.toFixed(3)} 秒 · {figureSource[target_status ?? "unconfirmed"]}</button>)}</div>
         </> : <p style={{margin:0}}>{sequence?.reason ?? "未取得可核对的同背景合成图。"} 图中时刻不代表起跳或触冰的精确时刻。</p>}
-        {!sequence?.image && ids &&
-        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,160px),1fr))",gap:8,maxWidth:960}}>
-          {ids.map(i=><button key={i} type="button" className={control} style={{padding:4,textAlign:"left"}}
+        {!historical && !!clip.motion_marks?.length && <div style={{display:'flex',flexWrap:'wrap',gap:6}}>{clip.motion_marks.map(m=><button key={m.index} className={control} aria-pressed={index===m.index} onClick={()=>seek(m.index)}>F{m.index+1} · 原片 {m.time.toFixed(3)} 秒（片内 {m.clip_time.toFixed(3)} 秒）· {m.label}</button>)}</div>}
+        {hips.length > 1 && <details><summary>髋中点投影 · 未消除镜头移动</summary>
+          <svg viewBox={`0 0 ${clip.frames[0].width} ${clip.frames[0].height}`} style={{width:'100%',maxWidth:600}}>
+            <image href={`/api${base}/${clip.key}/image/${index}`} width="100%" height="100%"/>
+            {hips.map((p,n)=>{const prev=hips[n-1];return <g key={p.index}>
+              {prev && prev.segment===p.segment && prev.index+1===p.index && <line x1={prev.x} y1={prev.y} x2={p.x} y2={p.y} stroke="#047188" strokeWidth={5}/>}
+              <circle cx={p.x} cy={p.y} r={index===p.index ? 15 : 8} fill="#ffbc40" stroke="#26313d" strokeWidth={3}/></g>})}
+          </svg></details>}
+        {closeFrames.size > 0 && <details open={!sequence?.image}>
+          <summary>查看动作前后原画</summary>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,160px),1fr))",gap:8,maxWidth:960}}>
+          {[...closeFrames].sort((a,b)=>a-b).map(i=><button key={i} type="button" className={control} style={{display:"grid",gap:4,minWidth:0,padding:4,textAlign:"left"}}
             onClick={()=>seek(i)}>
             <img src={`/api${base}/${clip.key}/image/${i}`} alt="" loading="lazy" style={{display:"block",width:"100%",height:"auto",aspectRatio:`${clip.frames[i].width}/${clip.frames[i].height}`}}/>
-            F{i+1} · {clip.frames[i].seek_time?.toFixed(3)} 秒
+            <span>F{i+1} · {clip.frames[i].seek_time?.toFixed(3)} 秒</span>
           </button>)}
-        </div>}
+          </div>
+        </details>}
+        {!historical && !editing && proposed && !sequence?.continuous_identity && <button type="button" className={control} disabled={!!busy}
+          onClick={()=>void saveAutomaticSequence()}>用推荐原帧生成分解图</button>}
         {!historical && !editing && <details>
           <summary>选择分解图原帧</summary>
           <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBlock:8}}>
@@ -416,7 +553,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
         </details>}
       </section>;
     })()}
-    {analysis?.action_type === "跳跃" && <JumpStoryboard automatic={{}} manual={manualStory}
+    {(analysis?.action_type === "跳跃" || !!clip?.jump_attempts?.length) && <JumpStoryboard automatic={automaticStory} manual={manualStory}
       currentIndex={coachRange && index >= coachRange[0] && index <= coachRange[1] && row?.box &&
         ["manual_anchor", "associated", "manual_keyframe"].includes(row.status) ? index : undefined}
       onChange={revision && !historical && !editing && analysis?.action_type === "跳跃" ? saveJumpStage : undefined}
@@ -441,6 +578,24 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
       </div>
       {rows && <p data-testid="clip-coverage" style={{margin:0}}>全片 {coverage(rows)}</p>}
       {rows && coachRange && <p data-testid="clip-action-coverage" style={{margin:0}}>本动作 {coverage(rows.slice(coachRange[0],coachRange[1]+1))}</p>}
+      {rows && revisionKey === clip.active_revision && !editing && !cropping && !!clip.local_comparison?.length &&
+        <section aria-label="局部对照" style={{display:'grid',gap:8}}>
+          <p style={{margin:0}}><strong>局部对照</strong> · 只在本机回看。中途跟丢了，不能判断整段动作。</p>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8,maxWidth:480}}>
+            {clip.local_comparison.map(i=>{
+              const sample = clip.frames[i];
+              const [x,y,right,bottom] = rows[i].box!;
+              return <button key={i} type="button" className={control} aria-pressed={index===i} disabled={!!busy}
+                style={{display:'grid',gap:4,minWidth:0,padding:4,height:'auto',whiteSpace:'normal'}}
+                onClick={()=>{setIndex(i);setView('boxes');setPlaying(false);setLoop(null);setLinkedTime(sample.seek_time);}}>
+                <svg aria-hidden="true" viewBox={`${x} ${y} ${right-x} ${bottom-y}`} style={{width:'100%',height:180,overflow:'hidden'}}>
+                  <image href={`/api${base}/${clip.key}/image/${i}`} width={sample.width} height={sample.height}/>
+                </svg>
+                <span>F{i+1} · {sample.seek_time?.toFixed(3)} 秒</span>
+              </button>;
+            })}
+          </div>
+        </section>}
       {rows && revisionKey && revisionKey === clip.active_revision && clip.review_range && !editing &&
         <section aria-label="动作代表时刻" style={{display:"grid",gap:8}}>
           <div><button className={control} disabled={!!busy} onClick={()=>void prepareRepresentatives(clip.key,revisionKey,clip.review_range!)}>准备动作前、中、后</button></div>
@@ -461,7 +616,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
       {rows && revision && coachRange && revisionKey && !editing &&
         <ClipCoach key={JSON.stringify([clip.key,revisionKey,coachRange,crop,rows.map(r=>[r.status,r.box,r.technical])])}
           endpoint={`${base}/${clip.key}/coach`} revision={revisionKey} hasCrop={!!crop} readOnly={historical}
-          sequenceImage={clip.jump_sequences?.[revisionKey]?.[coachRange.join(":")]?.image}
+          sequenceImage={clip.jump_sequences?.[revisionKey]?.[coachRange.join(":")]?.coach_image}
           onHistoryChange={()=>{setHistoryRefresh(n=>n+1);onHistoryChange?.();}}
           currentFrame={{index,time:frame.seek_time}}
           checkpoints={Array.from(new Set(Array.from({length:9},(_,n)=>{
@@ -572,7 +727,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
         <button className={control} disabled={!!busy} onClick={()=>{setEditing(false);setSelectionOnly(false);setSingleFrame(false);setError("");setView("pose");}}>取消改选</button>
       </div> : row && revision && <>
         <p role="status" data-testid="clip-frame-status" style={{margin:0}}>{row.identity_scope === "representative_same_frame" ? "代表帧 · 通过邻帧身份核验" : statuses[row.status]}
-          {row.source && ` · ${row.source==="yolo" ? "YOLO 框" : "手绘框"}`}
+          {row.source && ` · ${row.source==="manual_box" ? "手绘框" : "YOLO 框"}`}
           {row.pose?.connections.length ? " · 骨架待目视核对；腕踝和手脚的黄虚线不作测量" : " · 无可用骨架"}
           {!!row.pose?.omitted_outside_crop?.length && ` · ${row.pose.omitted_outside_crop.length} 个框外点已省略`}
           {reasons[row.pose?.reason ?? row.reason] && ` · ${reasons[row.pose?.reason ?? row.reason]}`}</p>

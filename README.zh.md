@@ -90,6 +90,28 @@ npm --prefix frontend/family-studio run build   # → deliverables/family-studio
 `http://127.0.0.1:27881/review`。容器名可以用 `STUDIO_CONTAINER` 覆盖。手机和平板访问
 需要手动开启，走 Tailscale 私有网络，不向公网开端口。
 
+训练室围绕已保存的证据工作，材料没确认之前不会外发：
+
+- **一段动作一个片段。** 一节课里可以有多次跳跃。用「动作范围」设起点和终点，或采用自动
+  发现的动作区间。每个片段各自保存回答，切换片段或改动范围都不会覆盖以前的回答。课次历史
+  会连同当时送出的原帧一起打开。
+- **两种评价方式。** 「看视频」送短片，「看顺序图」送顺序帧，也可以勾选「同时请图片模型
+  对照」两路一起看，两路各用一次订阅。视频原话会标出原速或半速并链接回原片帧，最终依据
+  仍是原帧。
+- **练法与采纳。** 「AI 练法」列出做了什么、做得好、下次先关注、上冰怎么练、怎么看练对了，
+  每条都能回到对应原帧。家长可以把某一条标为「这句看错了」；采纳为下次训练重点需要家长
+  模式，采纳后仍标为 AI 建议，人工更正后才改标。
+- **跳跃逐帧对照。** 显示原帧、阶段候选和髋中点投影。投影没有消除镜头移动，阶段只用来找
+  画面。
+- **教练历史**按片段、修订和范围隔离，第二跳看不到第一跳的回答。
+
+`scripts/` 里有两个只读检查：`check_family_action_focus.py <base-url> <course-id>` 用
+Playwright 驱动 Chrome 并模拟教练历史读取，`check_coach_lesson_scope.py <base-url>
+<lesson-a> <lesson-b>` 在运行中的家庭服务上核对历史作用域。
+
+这些面板调用的 `/api/analysis/{analysis_id}/clip-review/…` 接口由家庭部署提供，不在本仓库
+的后端里。
+
 ## 仓库结构
 
 ```
@@ -102,11 +124,11 @@ backend/app/routers/         analysis_v2.py、segment_reanchor.py、manual_pose_
                              及 legacy 路由
 frontend/src/analysis-v2/    分析体验、golden 工作台、shadow 工作台
 frontend/src/components/     V2 面板：跳跃阶段回放、旋转、分段重锚、单帧诊断、试用
-frontend/src/selfuse/        片段复盘、教练历史与复核姿态组件
+frontend/src/selfuse/        片段复盘、教练历史、练法与复核姿态组件
 frontend/family-studio/      冰上训练室：可安装的家庭复盘应用与启动文件
 docker/allinone/             all-in-one 镜像（标准、analysis、trial）
 docs/                        架构说明、评测手册、计划与设计
-scripts/                     发布、校验与模型溯源工具
+scripts/                     发布、校验、模型溯源与只读界面检查
 ```
 
 ## API 概览

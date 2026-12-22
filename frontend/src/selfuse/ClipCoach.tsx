@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {apiClient} from "../api/client";
+import {useAppMode} from "../components/AppModeContext";
 import {describeRequestError} from "./selfuseCopy";
 
 export type Mode = "video" | "still_images" | "technical";
@@ -17,19 +18,27 @@ type TechnicalFrame = {index: number; evidence_id: string; measurement_id: strin
   binding: {state: string}; coordinates: {width: number; height: number};
   measurement: {value: number; unit: string; side: string; joints: {id: number; x: number; y: number; visibility: number}[]}};
 type Preview = {status: string; fingerprint: string; range: [number, number]; recipient: string; model: string; image_selection?: "manual" | null;
+  lesson_model?: string | null;
   request_fen: number | null; budget_fen: number | null; reserved_fen: number | null; used_calls: number; remaining_calls: number | null; saved: Receipt | null;
   checks: Record<number, Check>; accounting?: string | null; prior_attempt?: Receipt | null;
   day?: string | null; retry_available?: boolean;
   history?: {status: string; fingerprint: string; diagnostic?: {reason: string; http_status?: number} | null}[];
   technical: {frames: TechnicalFrame[]; gaps: {evidence_id: string; reason: string}[]; unavailable: string[]} | null;
-  video: {time: number; end: number; duration: number; sha: string; url: string; crop: [number,number,number,number]; targets?: {evidence_id: string; target: Target; clip_time: number}[]} | null;
+  video: {time: number; end: number; duration: number; rate?: number; sha: string; url: string; crop: [number,number,number,number]; targets?: {evidence_id: string; target: Target; clip_time: number}[]} | null;
   pictures: Picture[]};
 
 type PictureAsset = {sha: string; url: string | null};
-type SequenceAsset = PictureAsset & {moments: {index: number; evidence_id: string; time: number}[]};
+type SequenceAsset = PictureAsset & {moments: {index: number; evidence_id: string; time: number; target_status?: string}[]};
 type OriginalAsset = PictureAsset & {index: number; evidence_id?: string; time: number | null; clip_time?: number;
+  points?: {source:string; columns:string; values:(string|number)[][]};
+  same_frame?: TechnicalFrame["measurement"] & {definition: string; coordinates: string};
   pts?: number; time_base?: string; crop?: number[]; image_size?: [number, number]; target?: Target | null; target_status?: string};
 type Picture = SequenceAsset | OriginalAsset;
+
+export const figureSource: Record<string, string> = {
+  associated: "自动跟到", manual_anchor: "人工选人", manual_keyframe: "人工核对",
+  human_reviewed: "人工核对", unconfirmed: "未逐帧确认",
+};
 
 export function SequencePicture({picture, onSeek, saved = false}: {picture: SequenceAsset;
   onSeek: (index: number, time: number) => void; saved?: boolean}) {
@@ -39,7 +48,7 @@ export function SequencePicture({picture, onSeek, saved = false}: {picture: Sequ
     <figcaption>同一滑手的不同时刻 · 只作画面辅助</figcaption>
     <div style={{display:"flex",flexWrap:"wrap",gap:6}}>{picture.moments.map(moment=><button key={moment.index}
       type="button" className="app-button" onClick={()=>onSeek(moment.index,moment.time)}>
-        {moment.evidence_id} · {moment.time.toFixed(3)} 秒</button>)}</div>
+        {moment.evidence_id} · {moment.time.toFixed(3)} 秒 · {figureSource[moment.target_status ?? "unconfirmed"]}</button>)}</div>
   </figure>;
 }
 
@@ -86,10 +95,11 @@ export function ReviewCheck({check}: {check?: Check}) {
 export function sourceLinks(report: SavedReport, item: Observation): {time: number | null; index: number | null; label: string}[] {
   const video = report.video;
   if (video) {
-    const start = Math.min(video.end, video.time+(item.start ?? 0));
-    const end = Math.min(video.end, video.time+(item.end ?? video.end-video.time));
-    return [...new Set([start,end])].map((time,i)=>({time,index:time===video.end ? report.range[1] : time===video.time ? report.range[0] : null,
-      label:i ? `回看原片终点 · ${time.toFixed(3)} 秒` : `回看原片 · ${time.toFixed(3)} 秒`}));
+    if (item.start != null && item.end != null) {
+      const time = Number((video.time + item.start*(video.rate ?? 1)).toFixed(6));
+      return [{time,index:null,label:`回看模型引用 · 原片 ${time.toFixed(3)} 秒`}];
+    }
+    return [{time:video.time,index:report.range[0],label:'从选段开头核对 · 模型秒数未确认'}];
   }
   const measurement = (report.saved?.technical ?? report.technical)?.frames.find(f=>f.measurement_id===item.measurement_id);
   if (measurement) return [{time:measurement.time,index:measurement.index,label:`回看模型引用 ${measurement.evidence_id} · 原片 ${measurement.time.toFixed(3)} 秒`}];
@@ -109,8 +119,11 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
   const [secret, setSecret] = useState("");
   const [played, setPlayed] = useState<string | null>(null);
   const [approved, setApproved] = useState(false);
+  const [pair, setPair] = useState(false);
   const [retry, setRetry] = useState(false);
   const [includeSequence, setIncludeSequence] = useState(false);
+  const [refreshEvidence, setRefreshEvidence] = useState(false);
+  const [slowVideo, setSlowVideo] = useState(false);
   const [opened, setOpened] = useState(hasCrop);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -121,6 +134,15 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
   const [editingCheck, setEditingCheck] = useState<{path: Mode; index: number; draft: Check} | null>(null);
   const outbound = useRef<HTMLVideoElement>(null);
   const preview = previews[mode];
+  const {parentPin, enterParentMode} = useAppMode();
+  const images = previews.still_images;
+  const sendSequence = Boolean(sequenceImage && !readOnly) || includeSequence;
+  const companion = mode === 'video' && !slowVideo && !retry && preview?.lesson_model &&
+    images && images.accounting === preview.accounting && ['ready','saved','failed'].includes(images.status) && !refreshEvidence &&
+    images.pictures.length > 0 && (preview.remaining_calls === null || preview.remaining_calls >=
+      1 + Number(preview.status === 'ready' || preview.retry_available) +
+      Number(images.status === 'ready' || images.retry_available)) ? images : undefined;
+  useEffect(()=>{setPair(false);setApproved(false);},[mode,images?.fingerprint,preview?.fingerprint]);
   const technical = previews.technical;
   const activeCheckpoint = checkpoints.find(frame=>frame.index===checkpoint);
   const renderLinks = (report: Preview,item: Observation,check?: Check) => <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
@@ -136,27 +158,31 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
     if (!opened) return;
     const controller = new AbortController();
     for (const path of modes) {
-      void apiClient.get<Preview>(endpoint, {params:{revision,mode:path,include_sequence:path === "still_images" && includeSequence}, signal:controller.signal})
+      void apiClient.get<Preview>(endpoint, {params:{revision,mode:path,include_sequence:path === "still_images" && sendSequence,
+        refresh_evidence:path === "video" ? slowVideo : path === "still_images" && refreshEvidence}, signal:controller.signal})
         .then(({data})=>{if (!controller.signal.aborted) {
           setPreviews(before=>({...before,[path]:data}));setPreviewErrors(before=>({...before,[path]:undefined}));
         }})
         .catch(e=>{if (!controller.signal.aborted) setPreviewErrors(before=>({...before,[path]:describeRequestError(e)}));});
     }
     return ()=>controller.abort();
-  }, [opened, endpoint, revision, refresh, sequenceImage, includeSequence]);
+  }, [opened, endpoint, revision, refresh, sequenceImage, sendSequence, refreshEvidence, slowVideo]);
   const send = async () => {
     if (!preview || !approved || !secret || busy || (preview.video && played !== preview.video.sha)
-        || (retry ? !preview.retry_available : preview.status !== "ready")) return;
+        || (retry ? !preview.retry_available : preview.status !== "ready" && !(pair && companion))) return;
+    if (pair && companion && !parentPin) {void enterParentMode();return;}
     setBusy(true);setError("");setApproved(false);setSecret("");setRetry(false);
+    const poll = pair && companion ? window.setInterval(()=>{onHistoryChange?.();},4000) : undefined;
     try {
       const {data} = await apiClient.post<Receipt>(endpoint, {revision, mode, fingerprint:preview.fingerprint, approved:true,retry,
-        include_sequence:mode === "still_images" && includeSequence},
-        {timeout:100000,headers:{"X-Coach-Send-Secret":secret}});
-      setPreviews(before=>({...before,[mode]:{...preview,status:data.status,saved:data,retry_available:false}}));
-      onHistoryChange?.();
+        image_fingerprint:pair ? companion?.fingerprint : undefined,
+        include_sequence:(mode === "still_images" || pair) && sendSequence, refresh_evidence:mode === "video" ? slowVideo : mode === "still_images" && refreshEvidence},
+        {timeout:180000,headers:{"X-Coach-Send-Secret":secret, ...(parentPin && pair ? {"X-Parent-Pin":parentPin} : {})}});
+      if (!pair) setPreviews(before=>({...before,[mode]:{...preview,status:data.status,saved:data,retry_available:false}}));
+      else if (data.status === 'failed') setError('这次没有生成练法。可以重新评价，已经收到的观察会直接复用。');
       setRefresh(n=>n+1);
     } catch (e) {setError(describeRequestError(e));setPreviews({});setPlayed(null);setRefresh(n=>n+1);}
-    finally {setBusy(false);}
+    finally {window.clearInterval(poll);setBusy(false);setPair(false);onHistoryChange?.();}
   };
   const saveFrames = async () => {
     if (!imageDraft || !preview || imageDraft.length < 2) return;
@@ -167,8 +193,8 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
     } catch (e) {setError(describeRequestError(e));}
     finally {setBusy(false);}
   };
-  return <section aria-label="AI 评价" style={{borderBlock:"1px solid var(--app-border, #cbd5e1)",paddingBlock:12}}>
-    <button className="app-button" disabled={busy} onClick={()=>{setOpened(!opened);setApproved(false);setSecret("");setPlayed(null);setPreviews({});setError("");setEditingCheck(null);setRetry(false);}}>
+  return <section id="coach-review" aria-label="AI 评价" style={{borderBlock:"1px solid var(--app-border, #cbd5e1)",paddingBlock:12}}>
+    <button className="app-button" disabled={busy} onClick={()=>{setOpened(!opened);setApproved(false);setSecret("");setPlayed(null);setPreviews({});setError("");setEditingCheck(null);setRetry(false);setRefreshEvidence(false);}}>
       {opened ? "关闭评价" : "AI 评价：预览或查看"}
     </button>
     {opened && <>
@@ -192,7 +218,19 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
         <p>{preview.saved?.provider ?? preview.recipient} · {preview.saved?.model ?? preview.model} · {modeLabels[mode]} · {preview.video ? "静音短片" : `${preview.pictures.length} 张送审图`}</p>
         <p>动作范围：第 {preview.range[0]+1}–{preview.range[1]+1} 帧。旁人仍可能可见。</p>
         {mode === "still_images" && <>
-          {preview.saved ? <p>已送审的原帧 · 保留当时图片</p> : !readOnly && hasCrop && <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",marginBlock:8}}>
+          {preview.saved && <p>已送审的原帧 · 保留当时图片</p>}
+          {!readOnly && !refreshEvidence && preview.saved?.status === "saved" && <button type="button" className="app-button" disabled={busy} onClick={()=>{
+            setApproved(false);setSecret("");setRetry(false);setError("");setImageDraft(null);setEditingCheck(null);
+            setPreviews(before=>({...before,still_images:undefined}));setRefreshEvidence(true);
+          }}>用新增依据重评</button>}
+          {refreshEvidence && <>
+            <p role="status">{preview.saved?.status === "saved" ? "这批依据已有回答，可在历史中回看。" : "新增依据预览 · 确认后才会发送。"}</p>
+            <button type="button" className="app-button" disabled={busy} onClick={()=>{
+              setApproved(false);setSecret("");setRetry(false);setError("");setEditingCheck(null);
+              setPreviews(before=>({...before,still_images:undefined}));setRefreshEvidence(false);
+            }}>返回原评价</button>
+          </>}
+          {!readOnly && !refreshEvidence && hasCrop && (!preview.saved || Object.values(preview.checks).some(check=>check.status === "partial" || check.status === "disputed")) && <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",marginBlock:8}}>
             {imageDraft === null ? <button className="app-button" disabled={busy} onClick={()=>{setImageDraft([]);setApproved(false);}}>手选 2–3 张送审原帧</button> : <>
               <button className="app-button" aria-pressed={imageDraft.includes(currentFrame.index)} disabled={busy || currentFrame.time === null ||
                 currentFrame.index < preview.range[0] || currentFrame.index > preview.range[1] || (imageDraft.length === 3 && !imageDraft.includes(currentFrame.index))}
@@ -211,7 +249,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
             <video ref={outbound} key={preview.video.sha} data-testid="coach-outbound-video" aria-label="实际待发送短片" src={preview.video.url} controls playsInline
               preload="metadata" onEnded={()=>setPlayed(preview.video!.sha)} onError={()=>{setPlayed(null);setApproved(false);}}
               style={{display:"block",width:"100%",maxHeight:420,background:"black"}} />
-            <figcaption>原片 {preview.video.time.toFixed(3)}–{preview.video.end.toFixed(3)} 秒 · 无音轨 · 预览即送审素材</figcaption>
+            <figcaption>原片 {preview.video.time.toFixed(3)}–{preview.video.end.toFixed(3)} 秒 · {preview.video.rate === .5 ? "半速原帧" : "原速"} · 无音轨 · 预览即送审素材</figcaption>
           </figure>
           {preview.video.targets && <details><summary>{preview.video.targets.length} 处同帧目标定位</summary>
             <ul>{preview.video.targets.map(({evidence_id, clip_time, target})=><li key={evidence_id}>
@@ -226,7 +264,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
                 const video = outbound.current;
                 if (video) {
                   video.pause();
-                  const clipTime = Math.max(0, frame.time - preview.video!.time);
+                  const clipTime = Math.max(0, (frame.time - preview.video!.time)/(preview.video!.rate ?? 1));
                   // Seek just inside the frame so MP4 clock rounding cannot land on the previous frame.
                   video.currentTime = clipTime === 0 ? 0 : clipTime + 0.0001;
                 }
@@ -241,7 +279,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
             </figure>}
           </section>
         </>}
-        {mode === "still_images" && !readOnly && sequenceImage && !includeSequence && preview.saved &&
+        {mode === "still_images" && !readOnly && sequenceImage && !refreshEvidence && !sendSequence &&
           !preview.pictures.some(p=>"moments" in p) && <button type="button" className="app-button" disabled={busy} onClick={()=>{
             setApproved(false);setSecret("");setPreviews(before=>({...before,still_images:undefined}));setIncludeSequence(true);
           }}>带分解图预览新评价</button>}
@@ -257,7 +295,12 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
           <figcaption><button className="app-button" onClick={()=>onEvidence(image.index, image.time ?? undefined)}>{image.evidence_id ?? `图 ${i+1}`} · 回看原帧 {image.index+1}{image.time == null ? "" : ` · ${image.time.toFixed(3)} 秒`}</button>
             {image.target ? <div><small>{targetMethod(image.target)} · 绿框仅用于本页核对</small></div>
               : image.target_status === "crop_only" && <div><small>只有裁区，未确认同帧人物框</small></div>}
-            {mode === "still_images" && <div><small>片内 {image.clip_time?.toFixed(3)} 秒</small><details><summary>帧时间与裁剪</summary><small>PTS {image.pts} × {image.time_base} · 裁剪 {image.crop?.join("、")}</small></details></div>}</figcaption>
+            {mode === "still_images" && <div><small>片内 {image.clip_time?.toFixed(3)} 秒</small><details><summary>帧时间与裁剪</summary><small>PTS {image.pts} × {image.time_base} · 裁剪 {image.crop?.join("、")}</small></details></div>}
+              {image.points && <details><summary>同帧关节 · {image.points.values.length} 个</summary><p>{image.points.source}。{image.points.columns}</p>{image.points.values.map((v,i)=><div key={i}>{v.join(' · ')}</div>)}</details>}
+              {image.same_frame && <details><summary>同帧依据 · {image.same_frame.side === "left" ? "左" : "右"}肩髋 {image.same_frame.value}°</summary>
+              <p>{image.same_frame.definition}。{image.same_frame.coordinates}。</p>
+              <ul>{image.same_frame.joints.map(j=><li key={j.id}>关节 {j.id} · ({j.x}, {j.y}) px · 可见度 {j.visibility}</li>)}</ul>
+            </details>}</figcaption>
         </figure>)}</div>
         {technical?.technical && <section aria-label="本地测量报告">
           <h4>本地测量 · {technical.technical.frames.length} 条 / {technical.pictures.length} 张代表图</h4>
@@ -280,6 +323,10 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
           : preview.accounting === "opencode_go_formal" || preview.request_fen !== null ? <p>{preview.accounting === "opencode_go_formal" ? "正式课次台账" : "外评台账"}已用 {preview.used_calls} 次；失败也计入。</p> : null}
         {preview.request_fen !== null ? <p>本次预留上限 ¥{(preview.request_fen/100).toFixed(2)}；累计已预留 ¥{((preview.reserved_fen ?? 0)/100).toFixed(2)}；批准总额 ¥{((preview.budget_fen ?? 0)/100).toFixed(2)}。</p>
           : preview.accounting ? <p>使用 OpenCode Go 订阅次数；此处不显示人民币金额。</p> : null}
+        {mode === "video" && !readOnly && preview.video && (slowVideo || preview.saved?.status === "saved") &&
+          <button className="app-button" disabled={busy} onClick={()=>{
+            setPreviews(p=>({...p,video:undefined}));setPlayed(null);setApproved(false);setSlowVideo(!slowVideo);
+          }}>{slowVideo ? "回到原速视频" : "准备半速视频复评"}</button>}
         {!!preview.history?.length && <details><summary>发送记录（{preview.history.length} 次）</summary>
           <ol>{preview.history.map(item=><li key={item.fingerprint}>{item.status === "saved" ? "报告已保存" : item.status === "claimed" ? "已登记，结果未明"
             : `失败：${failureReasons[item.diagnostic?.reason ?? ""] ?? "未取得可用报告"}${item.diagnostic?.http_status ? `（HTTP ${item.diagnostic.http_status}）` : ""}`}</li>)}</ol>
@@ -287,13 +334,23 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
         {preview.status === "ready" && preview.accounting === "opencode_go_formal" && <p>正式课次已有指定材料的发送授权。</p>}
         {labels[preview.status] && <p role="status">{labels[preview.status]}</p>}
         {preview.retry_available && <button className="app-button" aria-pressed={retry} disabled={busy} onClick={()=>{setRetry(!retry);setApproved(false);setSecret("");}}>{retry ? "取消重试" : "再试一次"}</button>}
-        {!readOnly && ((preview.status === "ready" && preview.accounting !== "opencode_go_formal") || (retry && preview.retry_available)) && <div style={{display:"grid",gap:8,justifyItems:"start"}}>
-          <label><input type="checkbox" disabled={busy || (!!preview.video && played !== preview.video.sha)} checked={approved} onChange={e=>setApproved(e.target.checked)}/>{mode === "video"
+        {!readOnly && ((preview.status === "ready" && preview.accounting !== "opencode_go_formal") || (retry && preview.retry_available) ||
+          (companion && ['saved','failed'].includes(preview.status))) && <div style={{display:"grid",gap:8,justifyItems:"start"}}>
+          {companion && <><label><input type="checkbox" disabled={busy} checked={pair} onChange={e=>{setPair(e.target.checked);setApproved(false);}}/>视频与图片独立观察，再综合为一条练法</label>
+            {pair && <p>{preview.recipient} · {preview.model} 看静音短片，{companion.model} 看原画及随图数据。
+              综合评价会读取下方关键原画、观察、时间和关节数据。已成功的观察直接复用，
+              只有缺失或可以重试的观察才重新请求。最多使用 {1 + Number(preview.status === 'ready' || preview.retry_available) +
+                Number(companion.status === 'ready' || companion.retry_available)} 次订阅次数。</p>}
+            {pair && companion.pictures.map((p,i)=><figure key={p.sha} style={{margin:0,overflowWrap:'anywhere'}}><img src={p.url ?? undefined} alt={`待发图 ${i+1}`} style={{maxWidth:'100%'}}/>{'same_frame' in p && p.same_frame && <figcaption>{JSON.stringify(p.same_frame)}</figcaption>}{'points' in p && p.points && <details><summary>{p.evidence_id} · {p.points.values.length} 个估计点</summary>{p.points.columns}：{JSON.stringify(p.points.values)}</details>}</figure>)}</>}
+          <label><input type="checkbox" disabled={busy || (!!preview.video && played !== preview.video.sha)} checked={approved} onChange={e=>setApproved(e.target.checked)}/>{pair && companion ? '我已核对短片、图片和随图数据，同意上述接收方、用途和订阅用量。' : mode === "video"
             ? " 我已核对实际短片：滑手全身和脚下冰面在画内。我有权发送所有可见画面给上列接收方，并同意费用。"
-            : mode === "technical" ? " 我核对了每张图、技术数据和缺项，有权发送给上列接收方，并同意费用。"
+            : mode === "technical" || preview.pictures.some(p=>"same_frame" in p) ? " 我核对了每张图、技术数据和缺项，有权发送给上列接收方，并同意费用。"
               : " 我核对了每张图的目标；我有权发送这些画面给上列接收方，并同意费用。"}</label>
           <label>家长外发口令 <input type="password" autoComplete="off" value={secret} disabled={busy} onChange={e=>setSecret(e.target.value)} /></label>
-          <button className="app-button" disabled={!approved || !secret || busy || (!!preview.video && played !== preview.video.sha)} onClick={()=>void send()}>{busy ? "正在评价…" : retry ? "确认并重试评价" : "确认并发送评价"}</button>
+          {pair && !parentPin ? <button className="app-button" onClick={()=>void enterParentMode()}>验证家长 PIN</button> :
+            <button className="app-button" disabled={!approved || !secret || busy || (!!preview.video && played !== preview.video.sha) ||
+              (preview.status !== 'ready' && !pair && !retry)} onClick={()=>void send()}>{busy ? "正在评价…" : retry ? "确认并重试评价" :
+                pair && preview.status !== 'ready' ? "确认并重新评价" : "确认并发送评价"}</button>}
         </div>}
         {preview.status === "claimed" && <button className="app-button" onClick={()=>setRefresh(n=>n+1)}>读取已保存结果</button>}
         {modes.map(path=>{
@@ -307,6 +364,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
           {review.result_status === "invalid_reference" ? <p>模型定位或依据无效，没有可核对的结论。</p>
             : review.observability === "unobservable" ? <p>模型主动拒判，未给出可核对的观察。</p>
               : !!((review.invalid_references ?? 0)+(review.invalid_items ?? 0)) && <p>已排除 {(review.invalid_references ?? 0)+(review.invalid_items ?? 0)} 条格式或引用不符的内容；其余仍可回看。</p>}
+          {path === 'video' && <p>视频原答，秒数待核对。请以对应原帧为准。</p>}
           <ul>{review.observations.map((item,i)=>{
             const check = report.checks[i];
             const draft = editingCheck?.path === path && editingCheck.index === i ? editingCheck.draft : null;

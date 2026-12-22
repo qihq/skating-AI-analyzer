@@ -98,6 +98,35 @@ The launcher in `frontend/family-studio/launch/` starts a local container and op
 `STUDIO_CONTAINER`. Sharing to phones and tablets is opt-in through Tailscale and never
 opens a public port.
 
+The studio works from saved evidence, so nothing leaves the house until the exact material
+is confirmed:
+
+- **One clip per action.** A lesson can hold several jumps. Set the action range (start and
+  end) or accept an auto-discovered interval. Every clip keeps its own saved answers, and
+  switching clips or changing the range never rewrites earlier answers. The lesson history
+  reopens a saved answer with the frames it was produced from.
+- **Two review modes.** `看视频` sends the clip, `看顺序图` sends ordered frames, and both can
+  be requested together (`同时请图片模型对照`); each mode uses one subscription. Video quotes
+  carry their playback rate and link back to original frames, and the frames remain the
+  evidence.
+- **Practice advice.** `AI 练法` lists what was done, what looked good, what to watch next,
+  a drill and how to check it. Every claim links to its source frames. A parent can mark
+  one claim as wrong (`这句看错了`); adopting the advice as the next lesson's focus requires
+  parent mode, and adopted AI advice stays labelled as AI until a human corrects it.
+- **Jump storyboard.** `跳跃逐帧对照` shows original frames, stage candidates and a hip
+  midpoint projection. The projection does not remove camera motion, so stages are only
+  for finding frames.
+- **Coach history** is scoped per clip, revision and range, so a second action never sees
+  the first action's answers.
+
+Two read-only checks live in `scripts/`: `check_family_action_focus.py <base-url>
+<course-id>` drives Chrome through Playwright with mocked coach-history reads, and
+`check_coach_lesson_scope.py <base-url> <lesson-a> <lesson-b>` replays the history scope
+against a running family server.
+
+The clip-review endpoints these panels call (`/api/analysis/{analysis_id}/clip-review/…`)
+are served by the household deployment; they are not part of this repository's backend.
+
 ## Repository layout
 
 ```
@@ -111,11 +140,11 @@ backend/app/routers/         analysis_v2.py, segment_reanchor.py, manual_pose_di
 frontend/src/analysis-v2/    analysis experience, golden workspace, shadow workspace
 frontend/src/components/     V2 panels: jump stage replay, rotation, segment re-anchor,
                              manual pose diagnostics, trial
-frontend/src/selfuse/        clip review, coach history and review-pose components
+frontend/src/selfuse/        clip review, coach history, practice focus and review-pose components
 frontend/family-studio/      IceBuddy family studio: installable review app and launcher
 docker/allinone/             all-in-one images (standard, analysis, trial)
 docs/                        architecture notes, evaluation runbook, plans and specs
-scripts/                     release, verification and model-provenance tooling
+scripts/                     release, verification, model-provenance and read-only UI checks
 ```
 
 ## API surface

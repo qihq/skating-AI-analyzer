@@ -5,15 +5,14 @@ import type {IceMediaPlayerHandle} from '@family/media/IceMediaPlayer';
 import type {AnalysisDetail} from '@family/api/client';
 import {ClipReview} from '@family/selfuse/ClipReview';
 import {ReviewPose} from '@family/selfuse/ReviewPose';
-import {TrainingFocus, type FocusSource} from './training-focus';
 
-export function ClipTools({analysis, player, ready}: {analysis: AnalysisDetail; player: RefObject<IceMediaPlayerHandle | null>; ready: boolean}) {
+export function ClipTools({analysis, player, ready, onFocus, onHistoryChange, onActionChange}: {analysis: AnalysisDetail;
+  player: RefObject<IceMediaPlayerHandle | null>; ready: boolean; onFocus: (receipt: string,index: number)=>void;
+  onHistoryChange: ()=>void; onActionChange: (scope: string | null)=>void}) {
   const {id, media_manifest: manifest} = analysis;
   const {key, search} = useLocation();
   const body = useRef<HTMLDivElement>(null);
-  const focus = useRef<HTMLDivElement>(null);
   const [revision, setRevision] = useState(0), [hasNotes, setHasNotes] = useState(false);
-  const [requested, setRequested] = useState<FocusSource>(), [historyRefresh, setHistoryRefresh] = useState(0);
   const notes = () => body.current?.querySelector<HTMLElement>('section[aria-label="下次看什么"]');
   useEffect(() => {
     if (!body.current) return;
@@ -34,9 +33,7 @@ export function ClipTools({analysis, player, ready}: {analysis: AnalysisDetail; 
       // 家庭组件独自决定是否跳转；没有原片秒数的图片留在原位。
       if (matchMedia('(max-width:719px)').matches && /^回看(原片|依据|模型引用)/.test(text.trim()) && /秒/.test(text)) original();
     }}><ClipReview key={search ? key : undefined} id={id} search={search} analysis={analysis} player={player} manifest={manifest} onMark={()=>setRevision(n=>n+1)}
-      onFocus={(receipt,index)=>{setRequested({receipt,index});show(focus.current);}}
-      onHistoryChange={()=>setHistoryRefresh(n=>n+1)}/></div>
-    <div ref={focus}><TrainingFocus id={id} requested={requested} refresh={historyRefresh} onRequestDone={()=>setRequested(undefined)}/></div>
+      onFocus={onFocus} onHistoryChange={onHistoryChange} onActionChange={onActionChange}/></div>
     <details><summary>关键帧工具</summary><ReviewPose key={revision} id={id} player={player} playable={ready} manifest={manifest}/></details>
   </div>;
 }

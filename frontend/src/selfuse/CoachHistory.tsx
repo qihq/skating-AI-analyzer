@@ -3,7 +3,7 @@ import {apiClient} from "../api/client";
 import {checkedObservation, modeLabels, ReviewCheck, SequencePicture, sourceLinks, type Mode, type SavedReport} from "./ClipCoach";
 import {describeRequestError} from "./selfuseCopy";
 
-type Entry = {fingerprint: string; clip: string; revision: string; mode: Mode; model: string; status: string;
+type Entry = {fingerprint: string; clip: string; revision: string; mode: Mode | 'lesson'; model: string; status: string;
   times: [number | null, number | null]};
 
 export function CoachHistory({base, search, refresh, onFocus, onEvidence}: {base: string; search: string; refresh: number;
@@ -57,7 +57,7 @@ export function CoachHistory({base, search, refresh, onFocus, onEvidence}: {base
     }}>
       <option value="">选择一条历史回答</option>
       {entries.map(item=><option key={item.fingerprint} value={item.fingerprint}>
-        {modeLabels[item.mode]} · {item.times.map(t=>t?.toFixed(3) ?? "未知").join("–")} 秒 · {item.model}
+        {item.mode === 'lesson' ? '教练综合' : modeLabels[item.mode]} · {item.times.map(t=>t?.toFixed(3) ?? "未知").join("–")} 秒 · {item.model}
         {` · 回执 ${item.fingerprint.slice(0,6)}`}
         {item.status === "saved" ? "" : item.status === "claimed" ? " · 等待结果" : " · 未取得回答"}
       </option>)}
@@ -76,6 +76,7 @@ export function CoachHistory({base, search, refresh, onFocus, onEvidence}: {base
         </button></figcaption>
       </figure>)}</div>
       {review ? <>
+        {entry.mode === 'video' && <p>视频模型原话。片内秒数只供查找，动作和方向需对照原帧。</p>}
         {review.observations.map((item,i)=>{
           const check = report.checks[i];
           const demo = checkedObservation(check) ? check?.demonstration : undefined;
