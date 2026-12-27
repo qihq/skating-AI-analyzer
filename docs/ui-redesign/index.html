@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IceBuddy · 设计评审</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eaf0f6;color:#122338;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1280px;margin:auto;padding:24px 24px 64px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:22px 0 10px}p{margin:6px 0;color:#506278}a{color:#075ebc;text-decoration:none}a:hover{text-decoration:underline}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.phone{width:100%;height:844px;border:0;display:block;background:white}.wide{width:100%;display:block}.more{display:flex;gap:8px 22px;flex-wrap:wrap}
+@media(min-width:1254px){section{grid-template-columns:repeat(3,390px);justify-content:space-between}}
+@media(max-width:1149px){section{grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),390px));justify-content:center}}
+@media(max-width:500px){main{padding:16px 0 40px}header,p,h2,.more{margin-left:16px;margin-right:16px}section{grid-template-columns:minmax(0,1fr)}.phone{height:90svh}}
+</style>
+</head>
+<body><main><header><h1>IceBuddy　家庭训练复盘</h1><nav><a href="board.html#review">打开自适应工作台</a><a href="#desktop">桌面</a><a href="#ipad">iPad</a></nav></header>
+<p>本地设计稿 · 合成素材。试着点动作 2，或从 F5 切到练法。画板只切换示例，不播放视频、不发送资料。</p>
+<section>
+  <div><h2>今日</h2><iframe class="phone" title="今日" src="board.html#today"></iframe></div>
+  <div><h2>视频复盘</h2><iframe class="phone" title="视频复盘" src="board.html#review"></iframe></div>
+  <div><h2>成长记录</h2><iframe class="phone" title="成长记录" src="board.html#growth"></iframe></div>
+</section>
+<h2>手机补充状态</h2><div class="more"><a href="screens/07-practice.png">练法</a><a href="screens/08-evidence.png">证据</a><a href="screens/10-second-action.png">未评价的动作</a><a href="screens/09-preview.png">发送前核对</a><a href="screens/mobile.png">三屏原尺寸</a></div>
+<h2 id="desktop">桌面 · 1440×960</h2><a href="board.html#review"><img class="wide" alt="桌面双栏工作台" src="screens/04-desktop.png"></a>
+<h2 id="ipad">iPad · 横屏与竖屏</h2><div class="more"><a href="screens/05-ipad-portrait.png">查看竖屏 820×1180</a><a href="screens/06-ipad-landscape.png">查看横屏 1180×820</a></div><img class="wide" alt="iPad 横屏" src="screens/06-ipad-landscape.png">
+</main></body></html>
