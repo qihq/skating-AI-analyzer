@@ -108,14 +108,19 @@ is confirmed:
 - **Two review modes.** `看视频` sends the clip, `看顺序图` sends ordered frames, and both can
   be requested together (`同时请图片模型对照`); each mode uses one subscription. Video quotes
   carry their playback rate and link back to original frames, and the frames remain the
-  evidence.
+  evidence. A half-speed copy can be prepared for a video re-check (`准备半速视频复评`).
 - **Practice advice.** `AI 练法` lists what was done, what looked good, what to watch next,
   a drill and how to check it. Every claim links to its source frames. A parent can mark
   one claim as wrong (`这句看错了`); adopting the advice as the next lesson's focus requires
-  parent mode, and adopted AI advice stays labelled as AI until a human corrects it.
+  parent mode, and adopted AI advice stays labelled as AI until a human corrects it. A plan
+  can also be built from the confirmed still images alone (`只用已确认的原画生成练法`),
+  re-checking with the same images at most once. When the action cannot be identified yet,
+  the panel says so and lists only what the frames support; the background-aligned
+  before/after view shows the hips rising and falling without claiming skate contact.
 - **Jump storyboard.** `跳跃逐帧对照` shows original frames, stage candidates and a hip
-  midpoint projection. The projection does not remove camera motion, so stages are only
-  for finding frames.
+  midpoint projection. Each frame carries its basis label, and a non-jump clip can build a
+  storyboard by hand once the reviewer confirms the chosen frames. The projection does not
+  remove camera motion, so stages are only for finding frames.
 - **Coach history** is scoped per clip, revision and range, so a second action never sees
   the first action's answers.
 

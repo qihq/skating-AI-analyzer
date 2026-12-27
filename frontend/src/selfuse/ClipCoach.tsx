@@ -137,11 +137,15 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
   const {parentPin, enterParentMode} = useAppMode();
   const images = previews.still_images;
   const sendSequence = Boolean(sequenceImage && !readOnly) || includeSequence;
-  const companion = mode === 'video' && !slowVideo && !retry && preview?.lesson_model &&
+  const companion = mode === 'video' && !retry && preview?.lesson_model &&
     images && images.accounting === preview.accounting && ['ready','saved','failed'].includes(images.status) && !refreshEvidence &&
     images.pictures.length > 0 && (preview.remaining_calls === null || preview.remaining_calls >=
       1 + Number(preview.status === 'ready' || preview.retry_available) +
       Number(images.status === 'ready' || images.retry_available)) ? images : undefined;
+  const imageLesson = mode === 'still_images' && !retry && !refreshEvidence && preview?.lesson_model &&
+    ['ready','saved','failed'].includes(preview.status) && !!preview.pictures.length &&
+    (preview.remaining_calls === null || preview.remaining_calls >= 1 + Number(preview.status === 'ready' || preview.retry_available));
+  const combines = pair && !!(companion || imageLesson);
   useEffect(()=>{setPair(false);setApproved(false);},[mode,images?.fingerprint,preview?.fingerprint]);
   const technical = previews.technical;
   const activeCheckpoint = checkpoints.find(frame=>frame.index===checkpoint);
@@ -169,16 +173,17 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
   }, [opened, endpoint, revision, refresh, sequenceImage, sendSequence, refreshEvidence, slowVideo]);
   const send = async () => {
     if (!preview || !approved || !secret || busy || (preview.video && played !== preview.video.sha)
-        || (retry ? !preview.retry_available : preview.status !== "ready" && !(pair && companion))) return;
-    if (pair && companion && !parentPin) {void enterParentMode();return;}
+        || (retry ? !preview.retry_available : preview.status !== "ready" && !combines)) return;
+    if (combines && !parentPin) {void enterParentMode();return;}
     setBusy(true);setError("");setApproved(false);setSecret("");setRetry(false);
-    const poll = pair && companion ? window.setInterval(()=>{onHistoryChange?.();},4000) : undefined;
+    const poll = combines ? window.setInterval(()=>{onHistoryChange?.();},4000) : undefined;
     try {
       const {data} = await apiClient.post<Receipt>(endpoint, {revision, mode, fingerprint:preview.fingerprint, approved:true,retry,
-        image_fingerprint:pair ? companion?.fingerprint : undefined,
+        image_fingerprint:combines ? companion?.fingerprint : undefined,
+        image_only_lesson: combines && !!imageLesson,
         include_sequence:(mode === "still_images" || pair) && sendSequence, refresh_evidence:mode === "video" ? slowVideo : mode === "still_images" && refreshEvidence},
-        {timeout:180000,headers:{"X-Coach-Send-Secret":secret, ...(parentPin && pair ? {"X-Parent-Pin":parentPin} : {})}});
-      if (!pair) setPreviews(before=>({...before,[mode]:{...preview,status:data.status,saved:data,retry_available:false}}));
+        {timeout:combines ? 300000 : 180000,headers:{"X-Coach-Send-Secret":secret, ...(parentPin && combines ? {"X-Parent-Pin":parentPin} : {})}});
+      if (!combines) setPreviews(before=>({...before,[mode]:{...preview,status:data.status,saved:data,retry_available:false}}));
       else if (data.status === 'failed') setError('这次没有生成练法。可以重新评价，已经收到的观察会直接复用。');
       setRefresh(n=>n+1);
     } catch (e) {setError(describeRequestError(e));setPreviews({});setPlayed(null);setRefresh(n=>n+1);}
@@ -323,7 +328,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
           : preview.accounting === "opencode_go_formal" || preview.request_fen !== null ? <p>{preview.accounting === "opencode_go_formal" ? "正式课次台账" : "外评台账"}已用 {preview.used_calls} 次；失败也计入。</p> : null}
         {preview.request_fen !== null ? <p>本次预留上限 ¥{(preview.request_fen/100).toFixed(2)}；累计已预留 ¥{((preview.reserved_fen ?? 0)/100).toFixed(2)}；批准总额 ¥{((preview.budget_fen ?? 0)/100).toFixed(2)}。</p>
           : preview.accounting ? <p>使用 OpenCode Go 订阅次数；此处不显示人民币金额。</p> : null}
-        {mode === "video" && !readOnly && preview.video && (slowVideo || preview.saved?.status === "saved") &&
+        {mode === "video" && !readOnly && preview.video && (slowVideo || preview.status === "saved" || preview.status === "failed") &&
           <button className="app-button" disabled={busy} onClick={()=>{
             setPreviews(p=>({...p,video:undefined}));setPlayed(null);setApproved(false);setSlowVideo(!slowVideo);
           }}>{slowVideo ? "回到原速视频" : "准备半速视频复评"}</button>}
@@ -335,13 +340,15 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
         {labels[preview.status] && <p role="status">{labels[preview.status]}</p>}
         {preview.retry_available && <button className="app-button" aria-pressed={retry} disabled={busy} onClick={()=>{setRetry(!retry);setApproved(false);setSecret("");}}>{retry ? "取消重试" : "再试一次"}</button>}
         {!readOnly && ((preview.status === "ready" && preview.accounting !== "opencode_go_formal") || (retry && preview.retry_available) ||
-          (companion && ['saved','failed'].includes(preview.status))) && <div style={{display:"grid",gap:8,justifyItems:"start"}}>
+          ((companion || imageLesson) && ['saved','failed'].includes(preview.status))) && <div style={{display:"grid",gap:8,justifyItems:"start"}}>
           {companion && <><label><input type="checkbox" disabled={busy} checked={pair} onChange={e=>{setPair(e.target.checked);setApproved(false);}}/>视频与图片独立观察，再综合为一条练法</label>
             {pair && <p>{preview.recipient} · {preview.model} 看静音短片，{companion.model} 看原画及随图数据。
               综合评价会读取下方关键原画、观察、时间和关节数据。已成功的观察直接复用，
-              只有缺失或可以重试的观察才重新请求。最多使用 {1 + Number(preview.status === 'ready' || preview.retry_available) +
+              如有关键画面遗漏或练法依据不足，会用同一批已确认的图片复看一次。最多使用 {2 + Number(preview.status === 'ready' || preview.retry_available) +
                 Number(companion.status === 'ready' || companion.retry_available)} 次订阅次数。</p>}
             {pair && companion.pictures.map((p,i)=><figure key={p.sha} style={{margin:0,overflowWrap:'anywhere'}}><img src={p.url ?? undefined} alt={`待发图 ${i+1}`} style={{maxWidth:'100%'}}/>{'same_frame' in p && p.same_frame && <figcaption>{JSON.stringify(p.same_frame)}</figcaption>}{'points' in p && p.points && <details><summary>{p.evidence_id} · {p.points.values.length} 个估计点</summary>{p.points.columns}：{JSON.stringify(p.points.values)}</details>}</figure>)}</>}
+          {imageLesson && <><label><input type="checkbox" disabled={busy} checked={pair} onChange={e=>{setPair(e.target.checked);setApproved(false);}}/>只用已确认的原画生成练法</label>
+            {pair && <p>本次只发送上方顺序图和随图数据。如需复看，会再用同一批图片一次。最多使用 {preview.saved?.status === 'saved' ? 2 : 3} 次订阅次数。</p>}</>}
           <label><input type="checkbox" disabled={busy || (!!preview.video && played !== preview.video.sha)} checked={approved} onChange={e=>setApproved(e.target.checked)}/>{pair && companion ? '我已核对短片、图片和随图数据，同意上述接收方、用途和订阅用量。' : mode === "video"
             ? " 我已核对实际短片：滑手全身和脚下冰面在画内。我有权发送所有可见画面给上列接收方，并同意费用。"
             : mode === "technical" || preview.pictures.some(p=>"same_frame" in p) ? " 我核对了每张图、技术数据和缺项，有权发送给上列接收方，并同意费用。"

@@ -41,6 +41,7 @@ venv/
 node_modules/
 *.local
 frontend/dist/
+*.timestamp-*.mjs
 
 # Build artifacts
 dist/
@@ -66,3 +67,6 @@ normal
 # image and modules that are not part of this repository, so it is not
 # reproducible from a public checkout.
 deploy/family-studio/
+
+# Local runtime and build evidence (never published)
+skating-analyzer-v2-runtime/

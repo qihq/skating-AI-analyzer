@@ -100,9 +100,13 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
   const actionScope = clip && revisionKey && coachRange && !historical ? sequenceScope : null;
   useEffect(()=>{if (state) onActionChange?.(actionScope);},[!!state,actionScope,onActionChange]);
   const draft = sequenceDraft?.scope === sequenceScope ? sequenceDraft : undefined;
+  const hasJump = analysis?.action_type === "跳跃" || !!clip?.jump_attempts?.length;
+  const savedSequence = clip && revisionKey && coachRange && clip.jump_sequences?.[revisionKey]?.[coachRange.join(":")];
   const frame = clip?.frames[index];
   const rows = revisionKey ? clip?.review_rows[revisionKey] : undefined;
   const row = rows?.[index];
+  const reanchorRevision = row?.status === "not_run" ? revision?.parent ?? null : revisionKey;
+  const reanchorStatus = reanchorRevision ? clip?.review_rows[reanchorRevision]?.[index]?.status : undefined;
   const manualStory: Partial<Record<JumpStage, StoryFrame>> = {};
   const automaticStory: Partial<Record<JumpStage, StoryFrame>> = {};
   if (clip && revisionKey) {
@@ -114,7 +118,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
     }
     for (const mark of historical ? [] : clip.motion_marks ?? []) {
       if (mark.stage) automaticStory[mark.stage] = {
-        frame: `F${mark.index+1}`, image: `/api${base}/${clip.key}/image/${mark.index}`, time: mark.time,
+        frame: `F${mark.index+1}`, image: `/api${base}/${clip.key}/image/${mark.index}`, time: mark.time, basis: mark.label,
       };
     }
   }
@@ -138,7 +142,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
       else if (clipLink !== null) setError('找不到链接对应的已保存原帧。');
       if (loaded) {
         setRevisionKey(linked ? savedRevision : loaded.active_revision);
-        setIndex(linked ? savedIndex : loaded.review_range?.[0] ?? loaded.anchor);
+        setIndex(linked ? savedIndex : loaded.active_revision ? loaded.review_range?.[0] ?? loaded.anchor : loaded.anchor);
         setRangeStart(loaded.review_range?.[0] ?? null);
         setRangeEnd(loaded.review_range?.[1] ?? null);
         setEditing(Boolean(loaded && !loaded.active_revision && firstUpload && data.discovery_complete));
@@ -167,7 +171,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
       setRevisionKey(found.active_revision);
       setStart(String(found.window[0]));setEnd(String(found.window[1]));
       setAnchor(found.frames[found.anchor].playback_time.toFixed(3));
-      setIndex(found.review_range?.[0] ?? found.anchor);
+      setIndex(found.active_revision ? found.review_range?.[0] ?? found.anchor : found.anchor);
       setRangeStart(found.review_range?.[0] ?? null);setRangeEnd(found.review_range?.[1] ?? null);
       setEditing(!found.active_revision);setView(found.active_revision ? "pose" : "boxes");
     } catch (e) {setError(describeRequestError(e));}
@@ -188,7 +192,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
           const saved = data.active ? data.clips[data.active] : undefined;
           if (saved) {
             setRevisionKey(saved.active_revision);
-            setIndex(saved.review_range?.[0] ?? saved.anchor);
+            setIndex(saved.active_revision ? saved.review_range?.[0] ?? saved.anchor : saved.anchor);
             setRangeStart(saved.review_range?.[0] ?? null);
             setRangeEnd(saved.review_range?.[1] ?? null);
             setEditing(!saved.active_revision);setView(saved.active_revision ? "pose" : "boxes");
@@ -291,7 +295,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
       // Keep the original request when re-anchoring an already detected result.
       setSingleFrame(false);
       if (mode === "reanchor") {
-        setReanchor(true); setParent(revisionKey); setEditing(true); setChoice(null); setBox(null); setView("boxes");
+        setReanchor(true); setParent(reanchorRevision); setEditing(true); setChoice(null); setBox(null); setView("boxes");
       } else {
         const sameWindow = clip && Number(start) === clip.window[0] && end !== "" && Number(end) === clip.window[1];
         const {data} = await apiClient.post<State & {preview_index: number}>(`${base}/detect`, {start:Number(start),
@@ -463,8 +467,11 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
       setRevisionKey(entry.revision);setIndex(i ?? saved.anchor);setEditing(false);setCropping(false);
       setPlaying(false);setLoop(null);setLinkedTime(time);
     }}/>}
-    {(analysis?.action_type === "跳跃" || !!clip?.jump_attempts?.length) && clip && revisionKey && coachRange && (()=>{
-      const sequence = clip.jump_sequences?.[revisionKey]?.[coachRange.join(":")];
+    {!hasJump && !draft && !savedSequence && revisionKey && coachRange && !historical && !editing &&
+      revision?.association_version !== "coach-target-only-v1" && <button type="button" className={control} disabled={!!busy}
+        onClick={()=>setSequenceDraft({scope:sequenceScope,indexes:[],reviewed:false})}>手动核对跳跃分解</button>}
+    {(hasJump || draft || savedSequence) && clip && revisionKey && coachRange && (()=>{
+      const sequence = savedSequence || undefined;
       const ids = sequence?.indexes ?? clip.coach_image_frames?.[revisionKey]?.[coachRange.join(":")] ?? (!historical ? clip.motion_frames : undefined);
       const proposed = !historical && (clip.motion_frames?.length ?? 0) >= 3 ? clip.motion_frames : undefined;
       const hips = !historical ? clip.hip_path ?? [] : [];
@@ -504,7 +511,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
           <div aria-label="分解图时间轴" style={{display:"flex",gap:6,flexWrap:"wrap"}}>{sequence.figures.map(({index:i,target_status},n)=><button
             type="button" className={control} key={i} aria-pressed={index===i} onClick={()=>seek(i)}>
             {n+1} · F{i+1} · {clip.frames[i].seek_time?.toFixed(3)} 秒 · {figureSource[target_status ?? "unconfirmed"]}</button>)}</div>
-        </> : <p style={{margin:0}}>{sequence?.reason ?? "未取得可核对的同背景合成图。"} 图中时刻不代表起跳或触冰的精确时刻。</p>}
+        </> : <p style={{margin:0}}>{sequence?.reason ?? "未取得可核对的同背景合成图。"} {sequence?.manually_reviewed && "原帧经人工核对。"} 图中时刻不代表起跳或触冰的精确时刻。</p>}
         {!historical && !!clip.motion_marks?.length && <div style={{display:'flex',flexWrap:'wrap',gap:6}}>{clip.motion_marks.map(m=><button key={m.index} className={control} aria-pressed={index===m.index} onClick={()=>seek(m.index)}>F{m.index+1} · 原片 {m.time.toFixed(3)} 秒（片内 {m.clip_time.toFixed(3)} 秒）· {m.label}</button>)}</div>}
         {hips.length > 1 && <details><summary>髋中点投影 · 未消除镜头移动</summary>
           <svg viewBox={`0 0 ${clip.frames[0].width} ${clip.frames[0].height}`} style={{width:'100%',maxWidth:600}}>
@@ -525,7 +532,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
         </details>}
         {!historical && !editing && proposed && !sequence?.continuous_identity && <button type="button" className={control} disabled={!!busy}
           onClick={()=>void saveAutomaticSequence()}>用推荐原帧生成分解图</button>}
-        {!historical && !editing && <details>
+        {!historical && !editing && <details open={!!draft && !savedSequence}>
           <summary>选择分解图原帧</summary>
           <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBlock:8}}>
             {clip.frames.map((frame,i)=>i >= coachRange[0] && i <= coachRange[1] && frame.seek_time !== null &&
@@ -540,7 +547,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
           <label style={{display:"block"}}><input type="checkbox" checked={draft?.reviewed ?? false}
             onChange={e=>setSequenceDraft({scope:sequenceScope,indexes:draft?.indexes ?? [],reviewed:e.target.checked})}/>
             我已看过连续原片，所选画面是同一人、同一次跳跃。</label>
-          <button type="button" className={control} disabled={!!busy || !draft || draft.indexes.length<3} onClick={async()=>{
+          <button type="button" className={control} disabled={!!busy || !draft || draft.indexes.length<3 || !hasJump && !draft.reviewed} onClick={async()=>{
             if (!draft) return;
             setError("");setPlaying(false);setBusy("正在对齐冰场和分离滑手…");
             try {
@@ -562,7 +569,8 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
       <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center"}}>
         <label>片段 <select className="app-select" value={clip.key} disabled={!!busy || cropping} onChange={e=>{
           const next = state!.clips[e.target.value];
-          setState({...state!,active:next.key}); setRevisionKey(next.active_revision); setIndex(next.review_range?.[0] ?? next.anchor);
+          setState({...state!,active:next.key}); setRevisionKey(next.active_revision);
+          setIndex(next.active_revision ? next.review_range?.[0] ?? next.anchor : next.anchor);
           setRangeStart(next.review_range?.[0] ?? null);setRangeEnd(next.review_range?.[1] ?? null);
           setStart(String(next.window[0]));setEnd(String(next.window[1]));setAnchor(next.frames[next.anchor].playback_time.toFixed(3));
           setEditing(false); setSingleFrame(false); setChoice(null); setBox(null); setPlaying(false);setLoop(null);
@@ -754,7 +762,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
           {revision.choice.index===index && <button className={control} disabled={!!busy} onClick={()=>{
             setReanchor(revision.reanchor);setSingleFrame(false);setParent(revision.parent);setEditing(true);setChoice(null);setBox(null);setView("boxes");
           }}>在锚点改选</button>}
-          {["target_unconfirmed","not_detected"].includes(row.status) && <button className={control} disabled={!!busy}
+          {(reanchorStatus === "target_unconfirmed" || reanchorStatus === "not_detected") && <button className={control} disabled={!!busy}
             onClick={()=>void prepare(frame.playback_time,"reanchor")}>在此重新选人</button>}
           {revisionKey === clip.active_revision && !revision.rows[index].pose?.connections.length && frame.candidates.length > 0 &&
             <button className={control} disabled={!!busy} onClick={()=>{

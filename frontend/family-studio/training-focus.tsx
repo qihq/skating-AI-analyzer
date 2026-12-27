@@ -20,11 +20,12 @@ type Advice = FocusSource & {text: string; observed: string; limitation: string;
   stages?: {phase:'start'|'change'|'finish'; observation:string; frames:(Frame & {frame:number})[]}[];
   video_checks?: {note:string; unconfirmed:string}[];
   local_observations?: {time:number; index:number; label:string}[];
+  motion_review?: Record<string,string>;
   image_review?: string; comparison_frames?: (Frame & {frame: number})[]};
 type Focus = Advice & {course: string; available: true; feedback?: Record<string, Feedback>};
 type FocusData = {items: (Focus | {course: string; available: false})[]; frames: SelectedFrame[]; month: string};
 type HistoryRow = {fingerprint: string; clip: string; revision: string; range: [number, number]; current: boolean; practice?: Advice;
-  observations?: {observation:string; frames:(Frame & {frame:number})[]}[]; mode:string; status:string};
+  observations?: {observation:string; frames:Frame[]}[]; mode:string; status:string};
 
 const api = (id: string) => `/analysis/${id}/clip-review/focus`;
 const picture = (id: string, clip: string, frame: number) => `/api/analysis/${id}/clip-review/${clip}/image/${frame}`;
@@ -141,6 +142,7 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, showContro
       <p><strong>{isLesson ? `AI 综合 · ${draft.sources?.join('＋')}` : draft.kind === 'ai' ? '历史 AI 观察' : '人工核对'}</strong>{draft.model && ` · ${draft.model}`}</p>
       {draft.historical && <p role="status">{draft.practice_unsafe ? '画面无法支持这份练法。' : '家长指出这份评价的依据有误。'}旧练法保留供回看，不能再采纳。
         {' '}<a href="#coach-review">去 AI 评价重新核对</a></p>}
+      {isLesson && !draft.action && <p>这段动作还认不准。下方是可以从原画核对的部分。</p>}
       {[
         ['action', '做了什么', draft.action],
         ['strength', '做得好', draft.strength],
@@ -169,9 +171,18 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, showContro
         </Link>)}
       </div>}
       {!isLesson && <p>{draft.text}</p>}
+      {!!draft.local_observations?.length && isLesson && <div aria-label="抬高前后原画">
+        <p>对齐冰面背景后，能看到髋部抬高再回落。点开原画可以查看冰鞋，接触情况仍需辨认。</p>
+        <ul>{draft.local_observations.map((view,i)=><li key={view.index}>
+          {['抬高前','抬高时','回落后'][i]}{' '}
+          <Link to={practicePath(id,{frame:view.index,time:view.time,clip:draft.clip,revision:draft.revision})}>
+            {view.label} · {view.time.toFixed(3)} 秒
+          </Link>{draft.motion_review?.[view.label] && <> · AI 复看：{draft.motion_review[view.label]}</>}
+        </li>)}</ul>
+      </div>}
       {draft.stages?.length ? <ul style={{display:'grid',gap:8,paddingInlineStart:20}}>
         {draft.stages.map(({phase,observation,frames})=><li key={phase}>
-          <strong>{({start:'开始',change:'动作变化',finish:'结束'})[phase]}　</strong>{observation}{' '}
+          <strong>{({start:'较早画面',change:'变化对照',finish:'较晚画面'})[phase]}　</strong>{observation}{' '}
           {frames.map(f=><Link key={f.frame} className="secondary"
             to={practicePath(id,{...f,clip:draft.clip,revision:draft.revision})}>{frameLabel(f)}</Link>)}
         </li>)}
@@ -231,12 +242,13 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, showContro
       {firstObservations.map(item=><div key={item.fingerprint}>
         <p><strong>{item.mode === 'video' ? '视频观察 · 模型描述待核对' : '图片观察'}</strong></p>
         {item.observations?.map(({observation, frames}, index)=><p key={index}>{observation}{' '}
-          {frames.map(frame=><Link key={frame.frame} className="secondary"
-            to={practicePath(id,{...frame,clip:item.clip,revision:item.revision})}>{frameLabel(frame)}</Link>)}</p>)}
+          {frames.map(frame=><Link key={frame.time} className="secondary"
+            to={frame.frame === undefined ? `/analysis/${id}?coach=${item.fingerprint}&at=${frame.time}` :
+              practicePath(id,{...frame,frame:frame.frame,clip:item.clip,revision:item.revision})}>{frameLabel(frame)}</Link>)}</p>)}
       </div>)}
     </section>}
     {!draft && !firstObservations.length && showControls && action && history && <p role="status">当前动作待分析。以前的回答仍可在本课历史里回看。</p>}
-    {!parentPin ? !draft && <button className="secondary" onClick={()=>void enterParentMode()}>进入家长模式</button> : <>
+    {!parentPin ? (!draft?.drill || draft.historical) && <button className="secondary" onClick={()=>void enterParentMode()}>进入家长模式</button> : <>
       {requested && <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         <button className="primary" disabled={busy} onClick={async()=>{
           if (await write(()=>apiClient.put(api(id),requested,{headers}),'训练重点已保存。')) onRequestDone();
@@ -252,7 +264,7 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, showContro
         <button className="secondary" disabled={busy}
           onClick={()=>void write(()=>apiClient.delete(api(id),{headers}),'训练重点已撤回。')}><Undo2 size={16}/>撤回历史训练重点</button>
       </> : current && (currentAction ? <>
-        <p><strong>已存训练重点 · {originLabel(current)}：</strong>{current.text}</p>
+        <p><strong>{draft && draft.receipt !== current.receipt ? '已采纳的旧建议' : '已存训练重点'} · {originLabel(current)}</strong>　{current.text}</p>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{current.frames.map(frame=><Link className="secondary" key={frame.time} to={sourcePath(current,frame)}>回看 {frameLabel(frame)}</Link>)}</div>
         <label>更正训练重点<textarea maxLength={240} value={correction ?? current.text} onChange={e=>setCorrection(e.target.value)}/></label>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>

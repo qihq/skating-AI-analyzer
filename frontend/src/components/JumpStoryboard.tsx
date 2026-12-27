@@ -1,7 +1,7 @@
 import { formatKeyframeTimestamp, JUMP_STAGE_ORDER } from "../utils/keyframeEvidence";
 
 export type JumpStage = typeof JUMP_STAGE_ORDER[number];
-export type StoryFrame = { image: string; time: number | null; frame: string };
+export type StoryFrame = { image: string; time: number | null; frame: string; basis?: string };
 type Story = Partial<Record<JumpStage, StoryFrame>>;
 const labels = { takeoff: "起跳", "pull-in": "收紧", apex: "最高点", rotation: "空中旋转", landing: "落冰" };
 
@@ -17,7 +17,7 @@ export default function JumpStoryboard({ automatic, manual, onSeek, onChange, cu
     const title = `${source} · ${frame.frame} · ${frame.time === null ? "原片时间未确认" : formatKeyframeTimestamp(frame.time)}`;
     return <figure className="jump-story-frame">
       <img src={frame.image} alt={`${label} · ${frame.frame} 原图`} loading="lazy" />
-      <figcaption>{title}</figcaption>
+      <figcaption>{title}{frame.basis && <><br/>{frame.basis}</>}</figcaption>
       {frame.time !== null && <button type="button" className="app-pill" onClick={() => onSeek(frame.time!)}
         aria-label={`回看原片 · ${label} · ${frame.frame} · ${formatKeyframeTimestamp(frame.time)}`}>回看原片</button>}
     </figure>;
