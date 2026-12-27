@@ -90,6 +90,21 @@ npm --prefix frontend/family-studio run build   # → deliverables/family-studio
 `http://127.0.0.1:27881/review`。容器名可以用 `STUDIO_CONTAINER` 覆盖。手机和平板访问
 需要手动开启，走 Tailscale 私有网络，不向公网开端口。
 
+手机或平板上，顶栏可以在「小朋友」「陪练长辈」「家长」三种展示之间切换。三种首页共用同一个
+孩子档案和已保存的原片：小朋友只看、收藏和今日练习；陪练长辈多出从相册选片或拍摄、保存到
+家庭片库；家长保留完整工作台。切换展示模式不会解锁家长模式，采纳或更正练法仍要家长 PIN；
+「今天一起练」只把这一句话留在本页内存里，换设备必须各自确认。
+
+合成演示完全在本机运行：
+
+```powershell
+node frontend/family-studio/checks/synthetic.cjs    # 或双击 docs/ui-redesign/IceBuddy-Demo.cmd
+node frontend/family-studio/checks/family.cjs       # Playwright 检查，需要 Playwright
+```
+
+设计说明在 [docs/ui-redesign](./docs/ui-redesign/README.md)：05 讲三种用法和动效，06 是
+检查记录和还没做的真机检查。演示里的人物、短片和判断都是合成的。
+
 训练室围绕已保存的证据工作，材料没确认之前不会外发：
 
 - **一段动作一个片段。** 一节课里可以有多次跳跃。用「动作范围」设起点和终点，或采用自动

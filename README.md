@@ -98,6 +98,25 @@ The launcher in `frontend/family-studio/launch/` starts a local container and op
 `STUDIO_CONTAINER`. Sharing to phones and tablets is opt-in through Tailscale and never
 opens a public port.
 
+On a phone or tablet the top bar switches between three household views: child, grandparent
+and parent. All three share one child profile and the saved clips. The child home only
+watches, favourites and shows today's practice; the grandparent home adds picking and saving
+a clip from the gallery or camera; the parent home keeps the full workbench. Choosing a view
+never unlocks parent mode — adopting or correcting practice advice still needs the parent
+PIN — and `今天一起练` keeps its one sentence in page memory only, so another device must
+confirm it separately.
+
+A synthetic demo runs entirely on this machine:
+
+```powershell
+node frontend/family-studio/checks/synthetic.cjs    # or docs/ui-redesign/IceBuddy-Demo.cmd
+node frontend/family-studio/checks/family.cjs       # Playwright walkthrough, needs Playwright
+```
+
+The design notes live in [docs/ui-redesign](./docs/ui-redesign/README.md); 05 covers the
+three views and motion, 06 the checks and the device checks still pending. Every person,
+clip and judgement in the demo is synthetic.
+
 The studio works from saved evidence, so nothing leaves the house until the exact material
 is confirmed:
 

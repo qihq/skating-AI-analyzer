@@ -1,0 +1,172 @@
+/* 家庭主屏共用色阶、留白和反馈节奏。 */
+:root {
+  --bg:light-dark(#fff,#101820); --paper:var(--bg); --ink:light-dark(#122338,#f1f6ff);
+  --line:light-dark(#dfe7ee,#354555); --muted:light-dark(#56697e,#aec1d6);
+  --soft:light-dark(#f3f7fb,#192634); --tint:light-dark(#e6f2ff,#19385a);
+  --action:light-dark(#0866c9,#92c9ff); --on:light-dark(white,#102439); --green:var(--action);
+  --island-surface-strong:var(--paper); --motion-press:90ms; --motion-page:180ms; --motion-sheet:200ms;
+  --motion-ease:cubic-bezier(.2,.75,.25,1); --gutter:20px;
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.family{min-height:100vh;min-height:100dvh;overflow-wrap:anywhere;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+.family [hidden]{display:none!important}
+.family :focus-visible{outline-color:var(--action)}
+.family-bar,.line-pair,.wordmark,.mode-selector,.recent-row,.task-link,.star-toggle,.film-notes summary,.today-focus span,.today-focus h2,.today-grid a:not(.film-cover),.album-grid a>span:last-child,.day-reminder small,.easy-confirm small{display:flex;align-items:center;gap:8px}
+.family-bar,.line-pair,.today-focus h2{justify-content:space-between}
+.family-bar,.family main{max-width:1280px;margin-inline:auto;padding-inline:var(--gutter)}
+.family-bar{padding-top:env(safe-area-inset-top);min-height:calc(62px + env(safe-area-inset-top));border-bottom:1px solid var(--line)}
+.wordmark{font-size:19px;font-weight:750;min-height:48px;white-space:nowrap}
+.wordmark img{width:31px;height:31px}
+.bare,.review-tabs button{background:none;border:0;padding:4px;min-width:44px}
+.mode-selector{min-width:0;max-width:49%;font-size:15px;gap:5px}
+.mode-selector span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.family main{padding-block:22px calc(36px + env(safe-area-inset-bottom))}
+.family.parent main{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+.family h1{font-size:27px;margin:0;line-height:1.32}.family h2{font-size:20px;line-height:1.45}
+.family .kicker{display:none}.family .primary,.family .secondary{border-radius:8px}
+.family-nav,.review-tabs{display:grid;position:relative;align-items:stretch;grid-template-columns:repeat(4,minmax(0,1fr))}
+.family-nav{position:fixed;z-index:18;bottom:0;left:env(safe-area-inset-left);right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom);background:var(--paper);border-top:1px solid var(--line)}
+.family-nav a,.review-tabs button{display:flex;align-items:center;justify-content:center;color:var(--muted);font-weight:600}
+.family-nav a{flex-direction:column;gap:2px;min-height:60px;font-size:13px}
+.family-nav a.active,.review-tabs [aria-pressed=true],.view-sheet [aria-pressed=true],.star-toggle[aria-pressed=true],.line-pair [aria-pressed=true]{color:var(--action)}
+.family-nav i,.review-tabs i{position:absolute;top:0;left:0;width:25%;height:3px;pointer-events:none;transition:transform var(--motion-page) var(--motion-ease)}
+.family-nav i:after,.review-tabs i:after{content:'';display:block;width:34px;margin:auto;height:100%;background:var(--action);border-radius:3px}
+.connection{padding:10px;text-align:center;background:var(--tint);color:var(--ink)}
+.view-sheet{width:min(100%,440px);max-width:100%;max-height:90dvh;margin:auto auto 0;color:var(--ink);background:var(--paper);border:0;padding:0;border-radius:16px 16px 0 0}
+.view-sheet::backdrop{background:#0c20364f}
+.view-sheet>div{display:grid;gap:6px;padding:20px max(20px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.view-sheet>div>button,.view-sheet a{display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:8px 12px;border:none;font-size:18px}
+.view-sheet a{justify-content:flex-start}.view-sheet label{margin-block:12px}
+.view-sheet [aria-pressed=true]{background:var(--tint)}
+.family .thumb{border-radius:8px;background:var(--soft);color:var(--muted)}
+.film-cover{display:block;position:relative;isolation:isolate}
+.film-cover .thumb,.album-grid .thumb{width:100%;aspect-ratio:16/9}
+.film-cover>span:last-child{position:absolute;bottom:12px;left:12px;display:flex;align-items:center;gap:7px;background:#0a1a2bcc;padding:7px 12px;border-radius:7px;color:white;font-size:15px;font-weight:600}
+.film-cover>span:last-child svg{width:17px;height:20px}
+.today-title{margin-bottom:18px}.today-title small{font-size:14px}
+.today-grid{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+.today-grid a.today-focus{display:block;margin-top:18px}
+.today-focus span,.today-grid .line-pair a,.focus-pane a:not(.secondary){color:var(--action);font-weight:600;font-size:15px}
+.today-focus h2{margin-top:6px}.today-focus p{margin-block:6px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.today-grid .line-pair{min-height:48px}.today-grid .line-pair a{min-height:44px;gap:2px}
+.recent-row{padding-block:13px;border-bottom:1px solid var(--line);font-weight:600;min-height:76px}
+.recent-row>span:nth-child(2){min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.recent-row small{display:block;font-weight:400;margin-top:3px}.recent-row>svg{color:var(--muted)}
+.recent-row+.line-pair,.today-grid>div>div+.line-pair{margin-top:16px}
+
+/* 简版只有任务入口，不展示家长的工具栏。 */
+.family:is(.elder,.child){font-size:20px}
+.family:is(.elder,.child) :is(button,a,select,input[type=range]){min-height:48px;min-width:48px}
+.family:is(.elder,.child) main{max-width:800px}
+.family:is(.elder,.child) .mode-selector,.elder .view-sheet label,.elder .view-sheet select{font-size:18px}
+.simple-home,.saved-video,.pick-video,.easy-confirm,.family-watch,.day-reminder,.progress-page{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.simple-home,.saved-video,.day-reminder{max-width:600px;margin:auto}
+.simple-home h1{margin:6px 0 9px}.simple-home .film-cover .thumb{aspect-ratio:4/3}
+.simple-home .film-cover>span:last-child{font-size:21px;gap:10px;left:15px;bottom:15px}
+.simple-home .film-cover>span:last-child svg{width:27px;height:30px}
+.task-link{font-size:21px;gap:16px;font-weight:650;border-bottom:1px solid var(--line);padding:16px 0}
+.task-link svg:first-child{width:34px;height:34px;color:var(--action)}.task-link svg:last-child{margin-left:auto;color:var(--muted)}
+.task-link .thumb{margin-left:auto}.task-link .thumb+svg{margin-left:0}.task-link small{font-size:17px;display:block;margin-top:5px;font-weight:400}
+.easy-add{padding:20px;background:var(--soft);border-radius:8px}.pick-video{gap:12px}
+.pick-video h2{font-size:23px}.pick-video video{width:100%;max-height:34dvh;background:#121820;border-radius:8px}
+.easy-confirm{min-inline-size:0;margin:16px 0 0;padding:0;border:none}
+.easy-confirm progress{width:100%;accent-color:var(--action)}.easy-confirm small{font-size:16px}
+.easy-add button,.saved-video a{min-height:60px;padding:14px 10px;font-size:21px}
+.saved-video,.day-reminder,.no-video{text-align:center;padding:7vh 0 20px;justify-items:center}
+.no-video{display:grid;background:var(--soft);gap:14px}.saved-video a{width:100%}
+.day-reminder p{font-size:24px}.day-reminder svg,.no-video svg,.success-tick{color:var(--action)}
+.family-watch .studio-player{border-radius:8px}.family-watch .transport-row button{min-width:56px}
+.family-watch .transport .ice-media-timeline{height:52px}.family-watch .transport-row button svg{width:28px;height:28px}
+.album-grid,.pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;margin-top:18px}
+.album-grid a{min-width:0;font-size:17px;font-weight:600}.album-grid a>span:last-child{padding-top:7px;flex-wrap:wrap}
+.album-grid a svg{color:var(--action)}.progress-page{max-width:860px;margin:auto}.pair-grid{margin:0}
+.pair-grid select{width:100%;margin-top:8px}.progress-page h2{margin-top:12px}.progress-page p{color:var(--muted)}
+.progress-page>.primary{justify-self:start}.progress-page .recent-row{gap:16px}
+
+/* 单个播放器常驻，只有内容与导航指示器切换。 */
+.family .film-title{font-size:21px;margin-bottom:14px}.review-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+.review-layout .screen-side{position:static;border:0;border-radius:8px}
+.inspector{border:0;padding:0;scroll-margin-top:10px}.studio-player{background:var(--soft)}
+.transport{padding:10px 12px;border:0}.transport-row{gap:2px}.transport-row select{background:transparent}
+.transport .ice-media-timeline__buffer{background:var(--line)}.transport .ice-media-timeline__buffer span{background:var(--tint)}
+.action-dock:not(:empty){padding:10px 10px 0}.action-dock>div{flex-wrap:nowrap!important;overflow-x:auto;overscroll-behavior-inline:contain}
+.action-dock button{flex:none;display:grid;gap:0;font-size:14px;padding:4px 12px}.action-dock small{color:inherit;font-weight:400}
+.action-dock [aria-pressed=true]{border-color:var(--action);background:var(--tint);color:var(--action)}
+.review-tabs{grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.review-tabs i{width:33.333333%;top:auto;bottom:-1px}.review-tabs button{min-height:48px;font-size:17px}
+.focus-pane{gap:16px;margin-block:18px;line-height:1.65}.focus-pane:empty{display:none}
+.focus-pane>section{width:100%}.focus-pane .secondary{min-height:44px;padding:6px 10px;color:var(--action);font-size:14px}
+.focus-pane [aria-label]>strong:first-child{display:block}.focus-pane [aria-label]>button.secondary{border:none;color:var(--muted)}
+.focus-pane a.secondary{margin-right:5px}.film-notes{border-top:1px solid var(--line);margin-top:18px}
+.film-notes summary{cursor:pointer;min-height:52px;color:var(--muted)}.film-notes summary:after{content:'＋';margin-left:auto}
+.film-notes[open] summary:after{content:'－'}
+.family :is(.upload-fields,.easy-confirm){min-width:0}.family .upload-fields details label{margin-block:10px}
+.family [role=alert]{color:light-dark(#9b311e,#ffb1a2)}
+.family .legacy details,.family .legacy section{min-width:0}
+
+@media(min-width:760px){
+  :root{--gutter:30px}
+  .family-bar{min-height:calc(72px + env(safe-area-inset-top))}
+  .family-nav{position:relative;inset:auto;width:min(50%,490px);border:0;padding:0}
+  .family-nav a{flex-direction:row;gap:6px;font-size:16px;min-height:70px}.family-nav i{top:auto;bottom:0}
+  .view-sheet{margin:auto;border-radius:12px}.family main{padding-top:32px}
+  .today-grid{grid-template-columns:minmax(0,1.48fr) minmax(300px,1fr);gap:36px}
+  .album-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .family .film-title{font-size:24px;margin-bottom:20px}
+}
+@media(min-width:960px){
+  .review-layout{grid-template-columns:minmax(0,1.52fr) minmax(360px,1fr);gap:32px}
+  .review-layout .screen-side{position:sticky;top:calc(12px + env(safe-area-inset-top))}
+  .transport-row{gap:8px}.review-tabs{margin-bottom:16px}
+}
+@media(max-width:375px){
+  :root{--gutter:14px}.wordmark{font-size:17px;gap:4px}.wordmark img{width:26px;height:26px}
+  .family .mode-selector{font-size:16px}.easy-add{padding:14px}.family h1{font-size:24px}
+  .pair-grid{grid-template-columns:minmax(0,1fr)}.family .album-grid{gap:12px 8px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  .family-bar{min-height:calc(50px + env(safe-area-inset-top))}.family main{padding-top:12px}
+  .family .ice-video-surface{max-height:66dvh;width:100%}.review-layout .screen-side{position:static}
+  .family.reviewing .family-nav{display:none}.family .transport{padding-block:4px}
+}
+
+.studio-pin :focus-visible{outline-color:var(--action)}
+.action-dock>span{display:block;font-size:14px;line-height:1.5}
+.studio-pin form{padding:24px 22px calc(24px + env(safe-area-inset-bottom));display:grid;gap:14px}
+.studio-pin input{font-size:22px;min-height:48px;text-align:center;min-width:0;width:100%}
+.studio-pin form>div{display:flex;gap:12px}.studio-pin button{min-height:48px;flex:1}
+.studio-pin p{margin:0;color:var(--muted)}.studio-pin [role=alert]{color:light-dark(#9b311e,#ffb1a2)}
+.family-bar[inert]{opacity:.6}
+@media(max-width:759px){
+  .family.reviewing .family-nav{display:none}
+  .family.reviewing main{padding-block:14px calc(32px + env(safe-area-inset-bottom))}
+  .family.reviewing .transport{padding:6px 8px 8px}
+  .family.reviewing .transport-row select{width:calc((100% - 186px)/2);min-width:0;padding-inline:0;font-size:14px}
+  .family.reviewing .transport-row button{width:44px;padding-inline:0}
+  .family.reviewing .transport .ice-media-timeline{height:38px}
+  .review-layout{gap:6px}.family .film-title{margin-bottom:10px}
+}
+@media(max-width:359px){
+  .family.reviewing .transport-row select{width:calc(50% - 2px);padding-inline:6px}
+}
+
+/* 过渡不控制导航或请求的时机，快点时过渡可立即打断。 */
+@keyframes appear{from{opacity:0}}
+@keyframes enter-page{from{opacity:0;transform:translateY(4px)}}
+@keyframes enter-sheet{from{opacity:0;transform:translateY(12px)}}
+@keyframes twinkle{0%{transform:scale(.89)}55%{transform:scale(1.14)}100%{transform:none}}
+.family :is(button,a){transition:opacity var(--motion-press),transform var(--motion-press) var(--motion-ease),color var(--motion-page),background-color var(--motion-page)}
+.family :is(button,a):active:not(:disabled){opacity:.74}
+.family .transport-row button:active{transform:none}
+.family:not(.elder) :is(.primary,.task-link,.star-toggle,.action-dock button):active:not(:disabled){transform:scale(.985)}
+.family main> :is(.today-title,.film-title,.page-heading,.line-pair,.day-reminder,.progress-page>h1),.family .simple-home>h1,.family-watch h1,.focus-pane,.evidence .clip-shortcuts{animation:enter-page var(--motion-page) var(--motion-ease)}
+.family .progress-page>h1,.saved-video,.elder .simple-home>h1,.elder .family-watch h1,.elder .day-reminder,.elder .easy-confirm strong{animation:appear var(--motion-page) var(--motion-ease)}
+.view-sheet[open]{animation:enter-sheet var(--motion-sheet) var(--motion-ease)}
+.view-sheet[open]::backdrop,.elder .view-sheet[open]{animation:appear var(--motion-sheet) var(--motion-ease)}
+.child .star-toggle[aria-pressed=true] svg{animation:twinkle var(--motion-sheet) var(--motion-ease)}
+.family :is(.ice-media-timeline,.ice-video-surface,.clip-pane figure,.clip-pane svg),.family :is(.ice-media-timeline,.ice-video-surface,.clip-pane figure,.clip-pane svg) *{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce),(update:slow){
+  .family *,.family *::after,.studio-pin,.studio-pin *,.view-sheet::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .family:not(.elder) :is(.primary,.task-link,.star-toggle,.action-dock button):active:not(:disabled){transform:none}
+}

@@ -1,4 +1,5 @@
-import {useEffect, useRef, useState, type RefObject, type PointerEvent} from "react";
+import {createPortal} from 'react-dom';
+import {useEffect, useLayoutEffect, useRef, useState, type RefObject, type PointerEvent} from "react";
 import {apiClient, type AnalysisDetail, type MediaManifest} from "../api/client";
 import type {IceMediaPlayerHandle} from "../media/IceMediaPlayer";
 import {describeRequestError, hasSourceTime} from "./selfuseCopy";
@@ -52,7 +53,8 @@ const reasons: Record<string,string> = {candidate_evidence_missing: "候选身�
 const emptyNote = {stage: "unmarked", note: ""};
 const uncertainDistal = new Set([15,16,17,18,19,20,21,22,27,28,29,30,31,32]);
 
-export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onHistoryChange, onActionChange, search = location.search}: {id: string; player: RefObject<IceMediaPlayerHandle | null>; onMark: () => void; manifest?: MediaManifest | null; analysis?: AnalysisDetail; search?: string;
+export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onHistoryChange, onActionChange, actionDock, search = location.search}: {id: string; player: RefObject<IceMediaPlayerHandle | null>; onMark: () => void; manifest?: MediaManifest | null; analysis?: AnalysisDetail; search?: string;
+  actionDock?: HTMLDivElement | null;
   onFocus?: (receipt: string, index: number) => void; onHistoryChange?: () => void; onActionChange?: (scope: string | null) => void}) {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const base = `/analysis/${encodeURIComponent(id)}/clip-review`;
@@ -98,7 +100,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
   const coachRange = historical ? revision.saved_review_range : clip?.review_range;
   const sequenceScope = `${clip?.key}/${revisionKey}/${coachRange?.join(":")}`;
   const actionScope = clip && revisionKey && coachRange && !historical ? sequenceScope : null;
-  useEffect(()=>{if (state) onActionChange?.(actionScope);},[!!state,actionScope,onActionChange]);
+  useLayoutEffect(()=>{if(state)onActionChange?.(requestBusy==='正在保存动作范围…'?null:actionScope);},[!!state,actionScope,onActionChange,requestBusy]);
   const draft = sequenceDraft?.scope === sequenceScope ? sequenceDraft : undefined;
   const hasJump = analysis?.action_type === "跳跃" || !!clip?.jump_attempts?.length;
   const savedSequence = clip && revisionKey && coachRange && clip.jump_sequences?.[revisionKey]?.[coachRange.join(":")];
@@ -389,7 +391,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
     try {
       const {data} = await apiClient.put<State>(`${base}/${clip.key}/review-range`, {start:first, end:last});
       setRangeStart(first);setRangeEnd(last);
-      setState({...data, active:clip.key});setNotice("已保存动作范围");
+      setState({...data, active:clip.key});setNotice("已保存动作范围"); return true;
     } catch (e) {setError(describeRequestError(e));}
     finally {setBusy("");}
   }
@@ -431,8 +433,12 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
   };
 
   return <section aria-labelledby="clip-review-heading" className="app-card" style={{padding:20, display:"grid", gap:12}}>
+    {actionDock && (busy || error) && createPortal(<>
+      {busy && <span role="status">{busy}</span>}
+      {error && <span role="alert">{error}</span>}
+    </>,actionDock)}
     <h2 id="clip-review-heading" style={{fontSize:18, fontWeight:700, margin:0}}>AI 片段复盘</h2>
-    {firstUpload && (!clip || state?.discovery_interrupted) && !state?.discover_status &&
+    {(firstUpload || actionDock) && (!clip || state?.discovery_interrupted) && !state?.discover_status &&
       <button type="button" className={control} disabled={!state || !!busy} onClick={()=>void discover()}>
         {state?.discovery_interrupted ? "继续查找动作" : "自动找动作"}</button>}
     {firstUpload && state?.discovery_complete && !busy && !clip?.jump_attempts?.length &&
@@ -483,16 +489,17 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
         }
       }
       const seek = (i: number) => {setIndex(i);setView("original");setPlaying(false);setLoop(null);setLinkedTime(clip.frames[i].seek_time);};
-      return <section aria-label={sequence?.image ? "同一冰场跳跃分解图" : "跳跃逐帧对照"} style={{display:"grid",gap:8}}>
-        <h3 style={{margin:0}}>{sequence?.image ? "同一冰场跳跃分解图" : "跳跃逐帧对照"}</h3>
-        {!historical && !editing && !!clip.jump_attempts?.length && <div aria-label="自动发现的动作区间"
+      const attempts = !historical && !editing && !!clip.jump_attempts?.length ? <div aria-label="自动发现的动作区间"
           style={{display:"flex",gap:6,flexWrap:"wrap"}}>
           {clip.jump_attempts.map(({start:first,end:last,peak},n)=><button type="button" className={control}
-            key={peak} disabled={!!busy} aria-pressed={coachRange[0]===first && coachRange[1]===last} onClick={()=>{
-              if (coachRange[0]!==first || coachRange[1]!==last) void saveReviewRange(first,last);
+            key={peak} disabled={!!busy} aria-pressed={coachRange[0]===first && coachRange[1]===last} onClick={async()=>{
+              if ((coachRange[0]!==first || coachRange[1]!==last) && !await saveReviewRange(first,last)) return;
               seek(peak);
-            }}>动作候选 {n+1} · {clip.frames[first].seek_time?.toFixed(3)}–{clip.frames[last].seek_time?.toFixed(3)} 秒</button>)}
-        </div>}
+            }}>动作候选 {n+1}{clip.frames[first].seek_time!=null&&clip.frames[last].seek_time!=null&&<small> · {clip.frames[first].seek_time?.toFixed(3)}–{clip.frames[last].seek_time?.toFixed(3)} 秒</small>}</button>)}
+        </div> : null;
+      return <section aria-label={sequence?.image ? "同一冰场跳跃分解图" : "跳跃逐帧对照"} style={{display:"grid",gap:8}}>
+        <h3 style={{margin:0}}>{sequence?.image ? "同一冰场跳跃分解图" : "跳跃逐帧对照"}</h3>
+        {actionDock ? createPortal(attempts,actionDock) : attempts}
         {sequence?.image && sequence.figures && sequence.size ? <>
           <p style={{margin:0}}>多个身影是同一人的不同时刻。{sequence.manually_reviewed && "部分原帧由人工核对，自动跟踪缺口仍保留。"}</p>
           <figure style={{position:"relative",margin:"36px 0 0",maxWidth:960,containerType:"inline-size"}}>

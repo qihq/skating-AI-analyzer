@@ -7,12 +7,19 @@ export function status(r:Row){return ({ready:'可回放',partial:'部分可回�
 export function playable(r:Row){return r.media_status==='ready'||r.media_status==='partial';}
 export function movie(r:Row){return `/api/analysis/${encodeURIComponent(r.id)}/video?quality=original`;}
 export function useArchive(){
-  const [rows,setRows]=useState<Row[]>([]),[sessions,setSessions]=useState<TrainingSessionRecord[]>([]),[people,setPeople]=useState<Skater[]>([]),[who,setWho]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[tick,setTick]=useState(0);
+  const [rows,setRows]=useState<Row[]>([]),[sessions,setSessions]=useState<TrainingSessionRecord[]>([]),[people,setPeople]=useState<Skater[]>([]),[who,choose]=useState(()=>localStorage.getItem('icebuddy.studio.skater')||''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[tick,setTick]=useState(0);
   const refresh=useCallback(()=>setTick(n=>n+1),[]);
+  const setWho=useCallback((id:string)=>{
+    localStorage.setItem('icebuddy.studio.skater',id);
+    setRows([]);setSessions([]);setLoading(true);choose(id);refresh();
+  },[refresh]);
   useEffect(()=>{let live=true; setLoading(true); setError(''); setRows([]);setSessions([]);
-    (async()=>{const p=await fetchSkaters();if(!live)return;setPeople(p);const key=who||p[0]?.id||'';const ss=key?await fetchTrainingSessions(key):[];let items:Row[]=[];
+    (async()=>{const p=await fetchSkaters();if(!live)return;setPeople(p);
+      const key=p.find(v=>v.id===who)?.id || (!who?p[0]?.id:'') || '';
+      if(who&&!key)throw Error('档案不可用');
+      const ss=key?await fetchTrainingSessions(key):[];let items:Row[]=[];
       for(let offset=0;live&&key;offset+=100){const page=await fetchAnalyses({skater_id:key,limit:100,offset});items.push(...page);if(page.length<100)break;}
-      if(live){setSessions(ss);setRows(items.filter(r=>r.media_status!=null||r.status==='media_only').sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)));}
+      if(live){setSessions(ss);setRows(items.filter(r=>r.skater_id===key&&(r.media_status!=null||r.status==='media_only')).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)));}
     })().catch(()=>{if(live)setError('连不到家庭设备，暂时无法读取记录。');}).finally(()=>{if(live)setLoading(false);});return()=>{live=false};},[who,tick]);
   return {rows,sessions,people,who:who||people[0]?.id||'',setWho,loading,error,refresh};
 }

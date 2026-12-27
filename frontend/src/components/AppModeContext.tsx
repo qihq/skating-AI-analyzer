@@ -1,6 +1,6 @@
 import axios from "axios";
-import { createContext, ReactNode, useContext, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { createContext, ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { fetchHasPin, verifyPin } from "../api/client";
 import { ChildView } from "../utils/childView";
@@ -45,9 +45,12 @@ function readInitialChildView(): ChildView {
   return window.localStorage.getItem(CHILD_VIEW_STORAGE_KEY) === "zhaozao" ? "zhaozao" : "tantan";
 }
 
-export function AppModeProvider({ children }: { children: ReactNode }) {
+export function AppModeProvider({ children, sessionOnly = false }: { children: ReactNode; sessionOnly?: boolean }) {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<AppMode>(readInitialMode);
+  const location = useLocation();
+  const verification = useRef(0);
+  const openRequest = useRef(false);
+  const [mode, setMode] = useState<AppMode>(() => sessionOnly ? 'child' : readInitialMode());
   const [childView, setChildViewState] = useState<ChildView>(readInitialChildView);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [hasPin, setHasPin] = useState<boolean | null>(null);
@@ -82,7 +85,7 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
 
   const setModeAndPersist = (nextMode: AppMode) => {
     setMode(nextMode);
-    window.localStorage.setItem(MODE_STORAGE_KEY, nextMode);
+    if (!sessionOnly) window.localStorage.setItem(MODE_STORAGE_KEY, nextMode);
   };
 
   const setChildViewAndPersist = (nextView: ChildView) => {
@@ -96,7 +99,7 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
       setHasPin(data.has_pin);
       setPinLength(data.pin_length ?? 4);
     } catch {
-      setHasPin(false);
+      setHasPin(sessionOnly ? null : false);
       setPinLength(4);
     }
   };
@@ -105,7 +108,29 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
     void refreshPinState();
   }, []);
 
+  function closeDialog() {
+    verification.current++;
+    openRequest.current = false;
+    setIsSubmitting(false);
+    setDialogOpen(false);
+    setPin("");
+  }
+
+  useEffect(() => {
+    if (sessionOnly && !location.state?.pinDialog) closeDialog();
+  }, [sessionOnly, location.key]);
+
+  function dismiss() {
+    closeDialog();
+    if (sessionOnly && location.state?.pinDialog) navigate(-1);
+  }
+
   const openParentDialog = () => {
+    if (sessionOnly) {
+      if (openRequest.current) return;
+      openRequest.current = true;
+      navigate(location.pathname + location.search, {state: {...location.state, pinDialog: true}});
+    }
     setError(null);
     setPin("");
     setParentPin(null);
@@ -113,6 +138,7 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
   };
 
   const enterParentMode = async () => {
+    const request = verification.current;
     let nextHasPin = hasPin;
     if (nextHasPin === null) {
       try {
@@ -121,12 +147,20 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
         setHasPin(data.has_pin);
         setPinLength(data.pin_length ?? 4);
       } catch {
+        if (sessionOnly) {
+          if (request === verification.current) {
+            openParentDialog();
+            setError("暂时无法读取家长设置。请检查家庭设备的连接。");
+          }
+          return;
+        }
         nextHasPin = false;
         setHasPin(false);
         setPinLength(4);
       }
     }
 
+    if (sessionOnly && request !== verification.current) return;
     if (nextHasPin === false) {
       navigate("/parent/setup");
       return;
@@ -138,8 +172,7 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
   const switchToChildMode = () => {
     setModeAndPersist("child");
     setParentPin(null);
-    setDialogOpen(false);
-    setPin("");
+    closeDialog();
     setError(null);
   };
 
@@ -149,7 +182,7 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
   };
 
   const handleSubmit = async () => {
-    if (isLocked) {
+    if (isLocked || isSubmitting) {
       return;
     }
     if (!new RegExp(`^\\d{${pinLength}}$`).test(pin)) {
@@ -157,10 +190,12 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const request = ++verification.current;
     setIsSubmitting(true);
     setError(null);
     try {
       const data = await verifyPin(pin);
+      if (request !== verification.current) return;
       if (!data.valid) {
         const nextAttempts = failedAttempts + 1;
         setFailedAttempts(nextAttempts);
@@ -178,16 +213,16 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
       setLockedUntil(null);
       setModeAndPersist("parent");
       setParentPin(pin);
-      setDialogOpen(false);
-      setPin("");
+      dismiss();
     } catch (requestError) {
+      if (request !== verification.current) return;
       if (axios.isAxiosError(requestError)) {
         setError(String(requestError.response?.data?.detail ?? "家长模式验证失败，请稍后重试。"));
       } else {
         setError("家长模式验证失败，请稍后重试。");
       }
     } finally {
-      setIsSubmitting(false);
+      if (request === verification.current) setIsSubmitting(false);
     }
   };
 
@@ -221,7 +256,8 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
           locked={isLocked}
           lockSecondsLeft={lockSecondsLeft}
           onChangePin={setPin}
-          onClose={() => setDialogOpen(false)}
+          studio={sessionOnly}
+          onClose={dismiss}
           onSubmit={() => void handleSubmit()}
         />
       ) : null}
