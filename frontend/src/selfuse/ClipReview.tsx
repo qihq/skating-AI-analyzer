@@ -33,7 +33,7 @@ type Clip = {key: string; window: [number, number]; frames: Frame[]; anchor: num
   jump_sequences?: Record<string, Record<string, {image?: string; coach_image?: string; size?: [number, number]; continuous_identity?: boolean;
     figures?: {index: number; point: [number, number]; target_status?: string}[]; indexes: number[]; manually_reviewed?: boolean; reason?: string}>>;
   review_rows: Record<string, Row[]>};
-type State = {active: string | null; clips: Record<string, Clip>; discovery_complete?: boolean;
+export type State = {active: string | null; clips: Record<string, Clip>; discovery_complete?: boolean;
   discover_status?: string; discovery_interrupted?: boolean};
 
 const stages = {unmarked: "未标", preparation: "准备", takeoff: "起跳", airborne: "腾空", landing: "落冰", other: "其他／待确认"};
@@ -53,7 +53,17 @@ const reasons: Record<string,string> = {candidate_evidence_missing: "候选身�
 const emptyNote = {stage: "unmarked", note: ""};
 const uncertainDistal = new Set([15,16,17,18,19,20,21,22,27,28,29,30,31,32]);
 
-export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onHistoryChange, onActionChange, actionDock, search = location.search}: {id: string; player: RefObject<IceMediaPlayerHandle | null>; onMark: () => void; manifest?: MediaManifest | null; analysis?: AnalysisDetail; search?: string;
+export type FilmTrack={
+  scope:string|null;
+  frames:{index:number;time:number;image:string;stage?:string}[];
+  range?:[number,number];
+  openRange?:()=>void;
+  openPose?:()=>void;
+};
+export const phaseNames:Record<string,string>={takeoff:'起跳','pull-in':'收紧',apex:'最高点',rotation:'空中旋转',landing:'落冰'};
+
+export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onHistoryChange, onActionChange, actionDock, onTrack, onOriginal, onNotes, search = location.search}: {id: string; player: RefObject<IceMediaPlayerHandle | null>; onMark: () => void; manifest?: MediaManifest | null; analysis?: AnalysisDetail; search?: string;
+  onTrack?:(track?:FilmTrack)=>void; onOriginal?:()=>void; onNotes?:(node:HTMLElement|null)=>void;
   actionDock?: HTMLDivElement | null;
   onFocus?: (receipt: string, index: number) => void; onHistoryChange?: () => void; onActionChange?: (scope: string | null) => void}) {
   const [historyRefresh, setHistoryRefresh] = useState(0);
@@ -106,6 +116,22 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
   const savedSequence = clip && revisionKey && coachRange && clip.jump_sequences?.[revisionKey]?.[coachRange.join(":")];
   const frame = clip?.frames[index];
   const rows = revisionKey ? clip?.review_rows[revisionKey] : undefined;
+  const rangePanel=useRef<HTMLDivElement>(null),sourcePanel=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(!onTrack)return;
+    if(!clip||historical||requestBusy){onTrack(undefined);return}
+    const marks=new Map<number,string>();
+    for(const mark of clip.motion_marks??[])if(mark.stage)marks.set(mark.index,phaseNames[mark.stage]);
+    for(const [stage,i] of Object.entries(clip.jump_story_manual?.[revisionKey??'']??{}))marks.set(i,phaseNames[stage]);
+    const frames=clip.frames.flatMap(({seek_time:time},index)=>time!=null&&Number.isFinite(time)&&time>=0?
+      [{time,index,image:'/api'+base+'/'+clip.key+'/image/'+index,stage:marks.get(index)}]:[]);
+    const first=coachRange&&clip.frames[coachRange[0]]?.seek_time,last=coachRange&&clip.frames[coachRange[1]]?.seek_time;
+    const pose=rows?.findIndex((r,i)=>!!r.pose?.connections.length&&!!coachRange&&i>=coachRange[0]&&i<=coachRange[1])??-1;
+    onTrack({frames,scope:actionScope,range:first!=null&&last!=null&&last>first?[first,last]:undefined,
+      openRange:!editing&&rangePanel.current?()=>rangePanel.current?.scrollIntoView({block:'center'}):undefined,
+      openPose:pose>=0&&!editing?()=>{setPlaying(false);setIndex(pose);setView('pose');sourcePanel.current?.scrollIntoView({block:'center'})}:undefined});
+    return()=>onTrack(undefined);
+  },[clip,rows,actionScope,revisionKey,base,editing,historical,onTrack,requestBusy]);
   const row = rows?.[index];
   const reanchorRevision = row?.status === "not_run" ? revision?.parent ?? null : revisionKey;
   const reanchorStatus = reanchorRevision ? clip?.review_rows[reanchorRevision]?.[index]?.status : undefined;
@@ -131,6 +157,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
   useEffect(() => {
     const controller = new AbortController();
     void apiClient.get<State>(base, {signal:controller.signal}).then(({data}) => {
+      if(controller.signal.aborted)return;
       const active = data.active ? data.clips[data.active] : undefined;
       const saved = data.clips[clipLink ?? ''];
       const savedRevision = revisionLink ?? saved?.active_revision;
@@ -429,7 +456,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
     const video = player.current?.video();
     if (!video?.videoWidth || !video.videoHeight || video.error) {setError("播放器尚无可见画面；请使用已保存的原帧。"); return;}
     if (!hasSourceTime(video, manifest)) {setError("当前播放源未验证原帧时间映射。"); return;}
-    if (time != null) {player.current?.pause(); player.current?.seek(Math.ceil(time*1e6)/1e6); setError("");}
+    if (time != null) {player.current?.pause(); player.current?.seek(Math.ceil(time*1e6)/1e6); onOriginal?.(); setError("");}
   };
 
   return <section aria-labelledby="clip-review-heading" className="app-card" style={{padding:20, display:"grid", gap:12}}>
@@ -629,7 +656,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
           </div>
         </section>}
       {rows && revision && coachRange && revisionKey && !editing &&
-        <ClipCoach key={JSON.stringify([clip.key,revisionKey,coachRange,crop,rows.map(r=>[r.status,r.box,r.technical])])}
+        <ClipCoach onNotes={onNotes} key={JSON.stringify([clip.key,revisionKey,coachRange,crop,rows.map(r=>[r.status,r.box,r.technical])])}
           endpoint={`${base}/${clip.key}/coach`} revision={revisionKey} hasCrop={!!crop} readOnly={historical}
           sequenceImage={clip.jump_sequences?.[revisionKey]?.[coachRange.join(":")]?.coach_image}
           onHistoryChange={()=>{setHistoryRefresh(n=>n+1);onHistoryChange?.();}}
@@ -646,10 +673,12 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
           onEvidence={(i,time)=>{
             setPlaying(false);setView("original");
             if (i !== null) {
-              setIndex(i);jump(time ?? clip.frames[i].seek_time);document.querySelector('[data-testid="clip-source-panel"]')?.scrollIntoView({block:"nearest"});
+              setIndex(i);
+              const sec=clip.frames[i]?.seek_time;
+              if(sec!=null)jump(sec);else sourcePanel.current?.scrollIntoView({block:'nearest'});
             } else if (time != null) {
               setIndex(clip.frames.reduce((best, f, n)=>Math.abs((f.seek_time ?? Infinity)-time)<Math.abs((clip.frames[best].seek_time ?? Infinity)-time) ? n : best,0));
-              jump(time);player.current?.video()?.scrollIntoView({block:"center"});
+              jump(time);
             }
           }}/>}
       <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center"}}>
@@ -666,7 +695,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
         }}>循环本段骨架</button> : null}
         <strong data-testid="clip-time">{frame.playback_time.toFixed(3)} 秒 · {index+1}/{clip.frames.length}</strong>
       </div>
-      {!editing && <div aria-label="动作范围" style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+      {!editing && <div ref={rangePanel} aria-label="动作范围" style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
         <button className={control} disabled={!!busy} onClick={()=>{setPlaying(false);setRangeStart(index);}}>设为动作起点</button>
         <button className={control} disabled={!!busy} onClick={()=>{setPlaying(false);setRangeEnd(index);}}>设为动作终点</button>
         <span>{rangeStart === null ? "未定" : `${clip.frames[rangeStart].playback_time.toFixed(3)} 秒`} 至 {rangeEnd === null ? "未定" : `${clip.frames[rangeEnd].playback_time.toFixed(3)} 秒`}</span>
@@ -703,7 +732,7 @@ export function ClipReview({id, player, onMark, manifest, analysis, onFocus, onH
             background:clip.annotations[String(i)] ? "#a5b4fc" : r?.pose?.connections.length ? r.status==="manual_keyframe" ? "#a5f3fc" : "#86efac" : r?.box ? "#fde68a" : "#e2e8f0"}}>{i+1}</button>;})}
       </div>
       {cropping && <p>拖出浅绿送审范围。保留本课选中滑手的全身、冰面和移动空间，避开其他人物；按实际短片核对整段。</p>}
-      <div data-testid="clip-source-panel" style={{position:"relative", width:`min(100%, ${Math.round(680*frame.width/frame.height)}px, ${frame.width}px)`, aspectRatio:`${frame.width}/${frame.height}`, background:"#e2e8f0"}}>
+      <div ref={sourcePanel} data-testid="clip-source-panel" style={{position:"relative", width:`min(100%, ${Math.round(680*frame.width/frame.height)}px, ${frame.width}px)`, aspectRatio:`${frame.width}/${frame.height}`, background:"#e2e8f0"}}>
         <img data-testid="clip-original" src={`/api${base}/${clip.key}/image/${index}`} width={frame.width} height={frame.height} alt="采样原帧"
           style={{width:"100%", height:"auto", display:"block"}} draggable={false}/>
         {showBoxes && <svg aria-label="采样帧人物框和骨架" viewBox={`0 0 ${frame.width} ${frame.height}`}

@@ -1,5 +1,5 @@
 import {lazy, Suspense, type ReactNode} from 'react';
-import {Link, Navigate, Route, Routes} from 'react-router-dom';
+import {Link, Navigate, Route, Routes, useParams} from 'react-router-dom';
 import {useAppMode} from '@family/components/AppModeContext';
 import LocalAnalysisRoute from '@family/components/LocalAnalysisRoute';
 
@@ -36,6 +36,11 @@ export function RecordLinks({group}:{group:'growth'|'family'}) {
   </nav>;
 }
 
+export function SavedComparison({who}:{who:string}){
+  const {comparison_id}=useParams();
+  if(!who)return <p role="status">正在核对档案…</p>;
+  return <div className="record-view"><Suspense fallback={<p role="status">正在读取对比…</p>}><Compare key={JSON.stringify([who,comparison_id])} expectedSkater={who}/></Suspense></div>;
+}
 export function RecordRoutes() {
   return <div className="record-view"><Suspense fallback={<p className="state" role="status">正在打开记录…</p>}><Routes>
     <Route path="/home" element={<><RecordLinks group="growth"/><Growth/></>}/>
@@ -48,8 +53,6 @@ export function RecordRoutes() {
     <Route path="/archive" element={<Archive/>}/>
     <Route path="/progress" element={<Navigate to="/archive" replace/>}/>
     <Route path="/history" element={<History/>}/>
-    <Route path="/compare/results/:comparison_id" element={<Compare/>}/>
-    <Route path="/compare/:id_a/:id_b" element={<Compare/>}/>
     <Route path="/analysis-chat" element={<Chat autoSelectFirst={false} showSelectorWhenEmpty/>}/>
     <Route path="/plan/:plan_id" element={<Plan/>}/>
     <Route path="/report/:id" element={<LocalAnalysisRoute><Report/></LocalAnalysisRoute>}/>

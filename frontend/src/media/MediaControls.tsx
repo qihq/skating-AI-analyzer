@@ -17,7 +17,7 @@ export function MediaControls({ controller, markers = [], sourceFrame, onStepSou
   const { state, togglePlay, commitSeek, previewSeek, setMuted, setPlaybackRate, setQuality } = controller;
   const qualityOptions: MediaQuality[] = controller.availableQualities ?? ["auto"];
   return <div className="ice-media-controls">
-    <MediaTimeline duration={state.duration} currentTime={state.currentTime} previewTime={state.previewTime} buffered={state.buffered} markers={markers} onPreview={previewSeek} onCommit={commitSeek} />
+    <MediaTimeline duration={state.duration} currentTime={state.currentTime} previewTime={state.previewTime} buffered={state.buffered} markers={markers} onPreview={previewSeek} onCancel={controller.cancelPreview} onCommit={commitSeek} />
     <div className="ice-media-controls__row">
       <Button aria-label={state.paused ? "\u64ad\u653e" : "\u6682\u505c"} onClick={() => void togglePlay()}>{state.paused ? "\u64ad\u653e" : "\u6682\u505c"}</Button>
       <Button aria-label="\u540e\u9000\u4e94\u79d2" onClick={() => commitSeek(state.currentTime - 5)}> -5s </Button>

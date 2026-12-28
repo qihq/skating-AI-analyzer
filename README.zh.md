@@ -92,18 +92,23 @@ npm --prefix frontend/family-studio run build   # → deliverables/family-studio
 
 手机或平板上，顶栏可以在「小朋友」「陪练长辈」「家长」三种展示之间切换。三种首页共用同一个
 孩子档案和已保存的原片：小朋友只看、收藏和今日练习；陪练长辈多出从相册选片或拍摄、保存到
-家庭片库；家长保留完整工作台。切换展示模式不会解锁家长模式，采纳或更正练法仍要家长 PIN；
-「今天一起练」只把这一句话留在本页内存里，换设备必须各自确认。
+家庭片库；家长保留完整工作台。切换展示模式不会解锁家长模式，采纳或更正练法仍要家长 PIN。
+家长可以把商定好的练习压成一句话「发布给家人」，也可以更新或撤回。承载这句话的短句接口
+（`/api/skaters/{who}/practice-today`）目前只在隔离演示里跑通，正式家庭服务还要补上服务端
+实现；在那之前，「今天一起练」只是本机临时提醒。
 
 合成演示完全在本机运行：
 
 ```powershell
 node frontend/family-studio/checks/synthetic.cjs    # 或双击 docs/ui-redesign/IceBuddy-Demo.cmd
 node frontend/family-studio/checks/family.cjs       # Playwright 检查，需要 Playwright
+node frontend/family-studio/checks/collaboration.cjs
+node frontend/family-studio/checks/consent.cjs
 ```
 
-设计说明在 [docs/ui-redesign](./docs/ui-redesign/README.md)：05 讲三种用法和动效，06 是
-检查记录和还没做的真机检查。演示里的人物、短片和判断都是合成的。
+设计说明在 [docs/ui-redesign](./docs/ui-redesign/README.md)：05 讲三种用法和动效，06 是第一轮
+检查记录，07 是第二轮的家庭协作、短句接口方案和还没做的真机检查。演示里的人物、短片和判断
+都是合成的。
 
 训练室围绕已保存的证据工作，材料没确认之前不会外发：
 
@@ -121,6 +126,10 @@ node frontend/family-studio/checks/family.cjs       # Playwright 检查，需要
 - **跳跃逐帧对照。** 显示原帧、阶段候选和髋中点投影。每张画面会标出依据来源；不是跳跃的
   片段在人工确认所选画面后，也能手动生成分解图。投影没有消除镜头移动，阶段只用来找画面。
 - **教练历史**按片段、修订和范围隔离，第二跳看不到第一跳的回答。
+- **复盘室。** 胶片条最多预览 12 张有可信时间的原帧，拖动只预览、松手才定位；时间轴、倍速、
+  画质和原有手选工具保留。成长页只在同一档案、同一动作、当前修订和同一人工阶段都相同时
+  并排两张原帧，新建对比需要确认。片库每页 24 条、缩略图靠近可视区才读取，搜索只覆盖已
+  加载的部分。
 
 `scripts/` 里有两个只读检查：`check_family_action_focus.py <base-url> <course-id>` 用
 Playwright 驱动 Chrome 并模拟教练历史读取，`check_coach_lesson_scope.py <base-url>

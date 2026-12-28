@@ -9,9 +9,10 @@ type Props = {
   markers?: MediaMarker[];
   onPreview: (time: number) => void;
   onCommit: (time: number) => void;
+  onCancel?: () => void;
 };
 
-export function MediaTimeline({ duration, currentTime, previewTime, buffered, markers = [], onPreview, onCommit }: Props) {
+export function MediaTimeline({ duration, currentTime, previewTime, buffered, markers = [], onPreview, onCommit, onCancel }: Props) {
   const value = previewTime ?? currentTime;
   const safeDuration = Math.max(duration, 0);
   const markerLabel = useMemo(() => markers.map((marker) => marker.label).join("，"), [markers]);
@@ -23,6 +24,6 @@ export function MediaTimeline({ duration, currentTime, previewTime, buffered, ma
     </div>
     <input aria-label={`播放进度${markerLabel ? `，关键帧：${markerLabel}` : ""}`} type="range" min="0" max={safeDuration || 0} step="0.01" value={Math.min(value, safeDuration || value)}
       onChange={(event) => onPreview(readTime(event.target.value))} onPointerUp={(event) => onCommit(readTime((event.target as HTMLInputElement).value))}
-      onKeyUp={(event) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) onCommit(readTime((event.target as HTMLInputElement).value)); }} />
+      onPointerCancel={onCancel} onKeyUp={(event) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) onCommit(readTime((event.target as HTMLInputElement).value)); }} />
   </div>;
 }

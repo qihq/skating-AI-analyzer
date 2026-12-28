@@ -84,21 +84,21 @@ function normalizeShareSnippet(value: string | null | undefined, fallback: strin
   if (!text) {
     return fallback;
   }
-  return text.length > maxLength ? `${text.slice(0, maxLength - 1)}â€¦` : text;
+  return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
 }
 
 function comparisonStatusLabel(status: string) {
   if (status === "pending") {
-    return "ç­‰å¾…ç”Ÿæˆ";
+    return "等待生成";
   }
   if (status === "processing") {
-    return "ç”Ÿæˆä¸­";
+    return "生成中";
   }
   if (status === "completed") {
-    return "å·²å®Œæˆ";
+    return "已完成";
   }
   if (status === "failed") {
-    return "ç”Ÿæˆå¤±è´¥";
+    return "生成失败";
   }
   return status;
 }
@@ -184,22 +184,22 @@ function HeroSummary({ data, actionLabel, compatibilityReason, comparisonView }:
       <div className="grid gap-6 lg:grid-cols-[1fr_260px] lg:items-center">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.32em] text-blue-500">Compare Review</p>
-          <h1 className="mt-3 text-3xl font-semibold text-slate-900 sm:text-4xl">{actionName} è¿›æ­¥å¤ç›˜</h1>
+          <h1 className="mt-3 text-3xl font-semibold text-slate-900 sm:text-4xl">{actionName} 训练对照</h1>
           <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-500">
-            <span>{before.skater_name ?? after.skater_name ?? "å°è¿åŠ¨å‘˜"}</span>
-            <span>{formatDate(before.created_at)} â†’ {formatDate(after.created_at)}</span>
+            <span>{before.skater_name ?? after.skater_name ?? "小运动员"}</span>
+            <span>{formatDate(before.created_at)} → {formatDate(after.created_at)}</span>
             <span>{comparisonView?.compatible ? "同源证据对比" : "比较状态"}</span>
           </div>
           {comparisonView?.compatible ? <p className="mt-5 max-w-4xl text-base leading-8 text-slate-600">本页只显示两份复盘中已确认、可追踪且定义兼容的共同证据。</p> : null}
           {compatibilityReason ? <div className="mt-3 rounded-[22px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-7 text-rose-700">{compatibilityReason}</div> : null}
         </div>
         <div className={`rounded-[28px] border p-5 text-center ${scoreTone(comparisonView?.scoreDelta ?? 0)}`}>
-          <p className="text-sm uppercase tracking-[0.24em] opacity-80">è¯„åˆ†å˜åŒ–</p>
+          <p className="text-sm uppercase tracking-[0.24em] opacity-80">评分变化</p>
           <p className="mt-3 text-5xl font-semibold">
             {comparisonView?.scoreDelta == null ? "--" : `${comparisonView.scoreDelta >= 0 ? "+" : ""}${comparisonView.scoreDelta}`}
           </p>
           <p className="mt-3 text-sm opacity-80">
-            {comparisonView?.scoreBefore ?? "--"} â†’ {comparisonView?.scoreAfter ?? "--"}
+            {comparisonView?.scoreBefore ?? "--"} → {comparisonView?.scoreAfter ?? "--"}
           </p>
         </div>
       </div>
@@ -213,7 +213,7 @@ function createFamilyCompareShareDocument(data: AnalysisCompareResponse, view: F
   const first = view.deltas[0];
   return {
     eyebrow: "冰宝对比分享",
-    title: `${normalizeShareSnippet(actionLabel, "滑冰对比复盘", 24)} 进步复盘`,
+    title: `${normalizeShareSnippet(actionLabel, "滑冰对比复盘", 24)} 训练对照`,
     subtitle: `${before.skater_name ?? after.skater_name ?? "小运动员"} · ${formatShortDate(before.created_at)} → ${formatShortDate(after.created_at)}`,
     intro: view.compatible ? "本次分享仅解释两份复盘中已确认、定义兼容的共同证据。" : (view.reason ?? "当前没有足够的同源证据可计算技术变化。"),
     sections: [
@@ -241,7 +241,14 @@ function FamilyComparisonSection({ view }: { view: FamilyComparisonView }) {
   );
 }
 
-export default function ComparePage() {
+export default function ComparePage({expectedSkater}: {expectedSkater?:string} = {}) {
+  function checkOwner(detail:AnalysisComparisonDetail,id:string) {
+    if(expectedSkater===undefined)return;
+    const pair=detail.result;
+    if(!expectedSkater||detail.id!==id||detail.skater_id!==expectedSkater||
+      (pair&&(pair.analysis_a?.skater_id!==expectedSkater||pair.analysis_b?.skater_id!==expectedSkater||
+        pair.analysis_a.id!==detail.analysis_a_id||pair.analysis_b.id!==detail.analysis_b_id)))throw Error('对比记录与当前档案不符。');
+  }
   const { id_a, id_b, comparison_id } = useParams<{ id_a?: string; id_b?: string; comparison_id?: string }>();
   const navigate = useNavigate();
   const [comparison, setComparison] = useState<AnalysisComparisonDetail | null>(null);
@@ -274,7 +281,7 @@ export default function ComparePage() {
       return;
     }
     if (!id_a || !id_b) {
-      setError("æ— æ•ˆçš„å¯¹æ¯”å‚æ•°ã€‚");
+      setError("无效的对比参数。");
       setIsLoading(false);
       return;
     }
@@ -289,7 +296,7 @@ export default function ComparePage() {
         }
       } catch (requestError) {
         if (!cancelled) {
-          setError(getRequestErrorMessage(requestError, "å¯¹æ¯”ä»»åŠ¡åˆ›å»ºå¤±è´¥ï¼Œè¯·è¿”å›žåŽ†å²è®°å½•é¡µé‡è¯•ã€‚"));
+          setError(getRequestErrorMessage(requestError, "对比任务创建失败，请返回历史记录页重试。"));
           setIsLoading(false);
         }
       }
@@ -315,6 +322,7 @@ export default function ComparePage() {
         if (cancelled) {
           return;
         }
+        checkOwner(detail,comparison_id);
         setComparison(detail);
         setData(detail.result);
         setError(null);
@@ -324,7 +332,7 @@ export default function ComparePage() {
         }
       } catch (requestError) {
         if (!cancelled) {
-          setError(getRequestErrorMessage(requestError, "å¯¹æ¯”ç»“æžœåŠ è½½å¤±è´¥ï¼Œè¯·è¿”å›žåŽ†å²è®°å½•é¡µé‡è¯•ã€‚"));
+          setError(getRequestErrorMessage(requestError, "对比结果加载失败，请返回历史记录页重试。"));
           setIsLoading(false);
         }
       }
@@ -338,7 +346,7 @@ export default function ComparePage() {
         window.clearTimeout(timer);
       }
     };
-  }, [comparison_id, pollVersion]);
+  }, [comparison_id, pollVersion, expectedSkater]);
 
   // The comparison surface remains visible when evidence is conflicting or
   // unobservable; the presenter masks invalid deltas and explains the reason.
@@ -359,12 +367,13 @@ export default function ComparePage() {
     setError(null);
     try {
       const detail = await retryAnalysisComparison(comparison_id);
+      checkOwner(detail,comparison_id);
       setComparison(detail);
       setData(detail.result);
       setPollVersion((current) => current + 1);
-      showNotice("å·²é‡æ–°æäº¤å¯¹æ¯”ä»»åŠ¡");
+      showNotice("已重新提交对比任务");
     } catch (requestError) {
-      setError(getRequestErrorMessage(requestError, "å¯¹æ¯”ä»»åŠ¡é‡è¯•å¤±è´¥ï¼Œè¯·ç¨åŽå†è¯•ã€‚"));
+      setError(getRequestErrorMessage(requestError, "对比任务重试失败，请稍后再试。"));
     } finally {
       setIsRetrying(false);
     }
@@ -388,8 +397,8 @@ export default function ComparePage() {
   return (
     <div className="min-w-0 space-y-6 overflow-x-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to="/history" className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:border-blue-200 hover:text-blue-600">
-          â† è¿”å›žåŽ†å²è®°å½•
+        <Link to={expectedSkater===undefined?"/history":"/progress-view"} className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:border-blue-200 hover:text-blue-600">
+          ← 返回历史记录
         </Link>
         {data ? (
           <div className="flex flex-wrap gap-3">
@@ -400,10 +409,10 @@ export default function ComparePage() {
               loadingLabel="生成中..."
               className="rounded-full bg-blue-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isSharing ? "ç”Ÿæˆä¸­â€¦" : "åˆ†äº«å¯¹æ¯”å›¾"}
+              {isSharing ? "生成中…" : "分享对比图"}
             </SubmitButton>
             <Link to={`/report/${data.analysis_b.id}`} className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:border-blue-200 hover:text-blue-600">
-              æŸ¥çœ‹æœ€æ–°æŠ¥å‘Š
+              查看最新报告
             </Link>
           </div>
         ) : null}
@@ -416,9 +425,9 @@ export default function ComparePage() {
         <section className={`rounded-[28px] border px-5 py-4 text-sm ${comparisonStatusTone(comparison.status)}`}>
           <div className="flex flex-col gap-3 tablet:flex-row tablet:items-center tablet:justify-between">
             <div>
-              <p className="font-semibold">å¯¹æ¯”çŠ¶æ€ï¼š{comparisonStatusLabel(comparison.status)}</p>
-              {isWorking ? <p className="mt-1 opacity-80">å¯¹æ¯”è¯æ®æ­£åœ¨æ•´ç†ï¼Œç»“æžœä¼šè‡ªåŠ¨åˆ·æ–°ã€‚</p> : null}
-              {comparison.status === "failed" ? <p className="mt-1 opacity-80">{comparison.error_message || "å¯¹æ¯”ç”Ÿæˆå¤±è´¥ï¼Œè¯·é‡è¯•ã€‚"}</p> : null}
+              <p className="font-semibold">对比状态：{comparisonStatusLabel(comparison.status)}</p>
+              {isWorking ? <p className="mt-1 opacity-80">对比证据正在整理，结果会自动刷新。</p> : null}
+              {comparison.status === "failed" ? <p className="mt-1 opacity-80">{comparison.error_message || "对比生成失败，请重试。"}</p> : null}
             </div>
             {canRetry ? (
               <SubmitButton
@@ -428,7 +437,7 @@ export default function ComparePage() {
                 loadingLabel="重新提交中..."
                 className="w-fit rounded-full bg-white px-4 py-2 text-sm font-semibold text-rose-600 shadow-sm transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isRetrying ? "é‡æ–°æäº¤ä¸­â€¦" : "é‡è¯•ç”Ÿæˆ"}
+                {isRetrying ? "重新提交中…" : "重试生成"}
               </SubmitButton>
             ) : null}
           </div>

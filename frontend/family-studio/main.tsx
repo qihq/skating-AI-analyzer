@@ -1,3 +1,4 @@
+import {useBrief} from './practice-brief';
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {BrowserRouter,Link,NavLink,Navigate,Route,Routes,useLocation,useNavigate} from 'react-router-dom';
@@ -5,9 +6,9 @@ import {BrowserRouter,Link,NavLink,Navigate,Route,Routes,useLocation,useNavigate
 import {CalendarDays, Settings2, Plus, UserRound, Monitor, ArrowUpRight, Video, NotebookPen, CloudOff, RefreshCw, Sun, Moon, Download, MonitorSmartphone} from 'lucide-react';
 import Sessions from '@family/components/TrialTrainingSessions';
 import {useArchive,caption,type Archive} from './data';
-import {Library} from './shelf';
+import {Library,More} from './shelf';
 import {Upload,Review} from './workspace';
-import {RecordLinks,RecordRoutes} from './record-routes';
+import {RecordLinks,RecordRoutes,SavedComparison} from './record-routes';
 import {AppearanceProvider} from '@family/components/AppearanceContext';
 import {CapabilityProvider} from '@family/analysis-v2/CapabilityContext';
 import {AppModeProvider} from '@family/components/AppModeContext';
@@ -44,6 +45,7 @@ function App(){const a=useArchive(),current=useLocation(),navigate=useNavigate()
   });
   const [reminder,setReminder]=useState<Reminder>(),[online,setOnline]=useState(navigator.onLine);
   const parent=view==='parent', home=loc.pathname==='/review', review=loc.pathname.startsWith('/analysis/');
+  const shared=useBrief(a.who,a.people.some(p=>p.id===a.who)&&!parent&&(home||loc.pathname==='/practice'));
   const popup=React.useRef<HTMLDialogElement>(null);
   const menu=!!loc.state?.viewMenu && !savingAt;
   const modeButton=React.useRef<HTMLButtonElement>(null);
@@ -58,11 +60,14 @@ function App(){const a=useArchive(),current=useLocation(),navigate=useNavigate()
     return()=>{window.removeEventListener('online',network);window.removeEventListener('offline',network)};
   },[]);
   useEffect(()=>{
-    if(!parent||!home||menu)return;
+    if(!home||menu||savingAt)return;
     const resume=()=>{if(!document.hidden && navigator.onLine)a.refresh()};
     document.addEventListener('visibilitychange',resume);
-    return()=>document.removeEventListener('visibilitychange',resume);
-  },[parent,home,menu,a.refresh]);
+    window.addEventListener('online',resume);
+    const restore=(event:PageTransitionEvent)=>{if(event.persisted)resume()};
+    window.addEventListener('pageshow',restore);
+    return()=>{document.removeEventListener('visibilitychange',resume);window.removeEventListener('online',resume);window.removeEventListener('pageshow',restore)};
+  },[home,menu,savingAt,a.refresh]);
   useEffect(()=>{
     if(!reminder)return;
     const check=()=>{if(reminder.day!==new Date().toDateString()||reminder.who!==a.who)setReminder(undefined)};
@@ -71,6 +76,8 @@ function App(){const a=useArchive(),current=useLocation(),navigate=useNavigate()
     const id=setTimeout(check,midnight.getTime()-Date.now()+50);
     return()=>{clearTimeout(id);document.removeEventListener('visibilitychange',check)};
   },[reminder,a.who]);
+  useEffect(()=>{if(shared.version)setReminder(undefined)},[shared.version]);
+  function changeWho(id:string){switchToChildMode();setReminder(undefined);a.setWho(id)}
   function selectView(next:View){
     if(next===view){navigate(-1);return}
     switchToChildMode();if(next==='parent')setReminder(undefined);
@@ -94,21 +101,23 @@ function App(){const a=useArchive(),current=useLocation(),navigate=useNavigate()
     </header>
     {!online&&<p className="connection" role="status">网络已断开。保留当前页面，恢复连接后再试。</p>}
     <main id="content" key={view+loc.pathname}>
-      {!parent?<SimpleRoutes at={loc} onSaving={onSaving} a={a} child={view==='child'} online={online} text={reminder?.who===a.who?reminder.text:undefined}/>:<Routes location={loc}>
+      {!parent?<SimpleRoutes at={loc} onSaving={onSaving} a={a} child={view==='child'} online={online} text={shared.text??(shared.unsupported&&reminder?.who===a.who?reminder.text:undefined)} failed={shared.failed}/>:<Routes location={loc}>
         <Route path="/" element={<Navigate replace to="/review"/>}/>
-        <Route path="/review" element={<Today a={a}/>}/><Route path="/library" element={<Library a={a}/>}/>
-        <Route path="/upload" element={<Upload a={a} onSaving={onSaving} online={online}/>}/>
+        <Route path="/review" element={<Today key={a.who} a={a}/>}/><Route path="/library" element={<Library a={a}/>}/>
+        <Route path="/upload" element={<Upload a={{...a,setWho:changeWho}} onSaving={onSaving} online={online}/>}/>
         <Route path="/analysis/:id" element={<Review a={a} onConfirm={(who,text)=>setReminder(text?{who,text,day:new Date().toDateString()}:undefined)}/>}/>
-        <Route path="/sessions" element={<><Heading title="训练课次" eyebrow="TRAINING JOURNAL"/><div className="legacy sessions"><Sessions title="课次日历" description="" selectedSkater={{id:a.who,change:a.setWho}} onSessionsChanged={a.refresh} sessionVideos={id=>a.rows.filter(r=>r.session_id===id).map(r=><p key={r.id}><Link to={'/analysis/'+r.id}><Video size={16}/>{caption(r,a.sessions)}<ArrowUpRight size={15}/></Link></p>)}/></div></>}/>
+        <Route path="/sessions" element={<><Heading title="训练课次" eyebrow="TRAINING JOURNAL"/><div className="legacy sessions"><Sessions title="课次日历" description="" selectedSkater={{id:a.who,change:changeWho}} onSessionsChanged={a.refresh} sessionVideos={id=>a.rows.filter(r=>r.session_id===id).map(r=><p key={r.id}><Link to={'/analysis/'+r.id}><Video size={16}/>{caption(r,a.sessions)}<ArrowUpRight size={15}/></Link></p>)}/><More a={a}/></div></>}/>
         <Route path="/progress-view" element={<Progress key={a.who} a={a}/>}/>
         <Route path="/settings" element={<Settings mode={mode} setMode={change} install={install} setInstall={setInstall}/>}/>
+        <Route path="/compare/results/:comparison_id" element={<SavedComparison who={a.who}/>}/>
+        <Route path="/compare/:id_a/:id_b" element={<Progress key={a.who} a={a}/>}/>
         <Route path="*" element={<RecordRoutes/>}/>
       </Routes>}
     </main>
     <dialog ref={popup} className="view-sheet" aria-label="展示模式" onCancel={e=>{e.preventDefault();navigate(-1)}} onClick={e=>{if(e.target===e.currentTarget)navigate(-1)}}>
       <div><div className="line-pair"><h2>这台设备怎么用</h2><button className="bare" aria-label="关闭" onClick={()=>navigate(-1)}><X/></button></div>
         {(Object.keys(views) as View[]).map(v=><button key={v} aria-pressed={view===v} onClick={()=>selectView(v)}>{views[v]}{view===v&&<Check/>}</button>)}
-        {view!=='child'&&<label>当前练习档案<select value={a.who} onChange={e=>{switchToChildMode();setReminder(undefined);a.setWho(e.target.value);navigate('/review',{replace:true})}}>
+        {view!=='child'&&<label>当前练习档案<select value={a.who} onChange={e=>{changeWho(e.target.value);navigate('/review',{replace:true})}}>
           {!a.people.some(p=>p.id===a.who)&&<option value="">选择孩子</option>}
           {a.people.map(p=><option key={p.id} value={p.id}>{p.display_name||p.name}</option>)}
         </select></label>}

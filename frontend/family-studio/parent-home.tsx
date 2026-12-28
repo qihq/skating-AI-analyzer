@@ -1,14 +1,17 @@
 import {useEffect,useState} from 'react';
-import {Link} from 'react-router-dom';
-import {ArrowLeftRight,ChevronRight,Target} from 'lucide-react';
+import {GrowthPair,sameMove} from './growth-pair';
+import {Link,useParams} from 'react-router-dom';
+import {ChevronRight,Target} from 'lucide-react';
 import {apiClient} from '@family/api/client';
 import type {Archive,Row} from './data';
 import {caption,date,playable,status} from './data';
 import {Add,Loading} from './main';
-import {Thumb} from './shelf';
+import {More,Thumb} from './shelf';
 import {Cover} from './family-views';
 import {RecordLinks} from './record-routes';
-import type {HistoryRow} from './training-focus';
+import {useAppMode} from '@family/components/AppModeContext';
+import {courseDay,dayKey} from './data';
+import type {HistoryRow,Focus,FocusData} from './training-focus';
 
 function Recent({a,rows}:{a:Archive;rows:Row[]}){
   return <div>{rows.map(r=><Link className="recent-row" key={r.id} to={'/analysis/'+r.id}><Thumb r={r}/>
@@ -16,46 +19,75 @@ function Recent({a,rows}:{a:Archive;rows:Row[]}){
 }
 
 export function Today({a}:{a:Archive}){
-  const latest=a.rows[0],id=latest?.id;
-  const [receipt,setReceipt]=useState<{id:string;rows:HistoryRow[]}>();
+  const {parentPin}=useAppMode();
+  const [today,setToday]=useState(dayKey);
   useEffect(()=>{
-    if(!id)return;
-    const c=new AbortController();
-    apiClient.get<HistoryRow[]>('/analysis/'+id+'/clip-review/coach-history',{signal:c.signal})
-      .then(({data})=>{if(!c.signal.aborted)setReceipt({id,rows:data})}).catch(()=>{});
+    const update=()=>setToday(dayKey());
+    const timer=setInterval(update,30000);
+    document.addEventListener('visibilitychange',update);
+    return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update)};
+  },[]);
+  const dated=a.rows.filter(r=>(courseDay(r,a.sessions)??'9999')<=today)
+    .sort((x,y)=>courseDay(y,a.sessions)!.localeCompare(courseDay(x,a.sessions)!));
+  const recent=dated[0]??a.rows[0],head=recent?.id,day=recent&&courseDay(recent,a.sessions);
+  const [receipt,setReceipt]=useState<{head:string;id:string;unlocked:boolean;rows?:HistoryRow[];focus?:Focus}>();
+  useEffect(()=>{
+    if(!head)return;
+    const c=new AbortController(),signal=c.signal,unlocked=!!parentPin;
+    const base=(key:string)=>'/analysis/'+encodeURIComponent(key)+'/clip-review/';
+    const history=(key:string)=>apiClient.get<HistoryRow[]>(base(key)+'coach-history',{signal});
+    (async()=>{
+      const plan=parentPin?await apiClient.get<FocusData>(base(head)+'focus',{signal,headers:{'X-Parent-Pin':parentPin}}):null;
+      const candidate=plan?.data.items.find((v):v is Focus=>v.available&&!v.historical&&!v.practice_unsafe&&!v.disputed?.length&&
+        (v.course===head||!!day&&a.rows.some(r=>r.id===v.course&&courseDay(r,a.sessions)===day)));
+      const id=candidate?.course??head;
+      const {data:rows}=await history(id);
+      const focus=candidate&&rows.some(h=>h.status==='saved'&&h.current&&h.fingerprint===candidate.receipt&&
+        h.clip===candidate.clip&&h.revision===candidate.revision&&h.range.join(':')===candidate.range.join(':'))?candidate:undefined;
+      if(!signal.aborted)setReceipt({head,id,unlocked,rows,focus});
+    })().catch(()=>{if(!signal.aborted)setReceipt({head,id:head,unlocked})});
     return()=>c.abort();
-  },[id]);
-  const history=receipt?.id===id?receipt?.rows:undefined;
-  const eligible=history?.filter(r=>r.current&&r.status==='saved'&&r.practice&&!r.practice.historical&&!r.practice.practice_unsafe&&!r.practice.disputed?.length);
-  const draft=(eligible?.findLast(r=>r.mode==='lesson')??eligible?.findLast(r=>r.mode==='still_images'))?.practice;
-  return <><div className="line-pair today-title"><div><h1>今日训练</h1><small>{new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})}</small></div><Add/></div>
+  },[head,parentPin,a.rows,a.sessions,day,today]);
+  const valid=receipt?.head===head&&receipt?.unlocked===!!parentPin?receipt:undefined;
+  const latest=a.rows.find(r=>r.id===valid?.id)??recent,id=latest?.id;
+  const history=valid?.rows;
+  const eligible=history?.filter(r=>r.current&&r.status==='saved'&&r.practice&&!r.practice.historical&&!r.practice.practice_unsafe&&!r.practice.disputed?.length&&
+    r.clip===r.practice.clip&&r.revision===r.practice.revision&&r.range.join(':')===r.practice.range.join(':'));
+  const draft=valid?.focus??(eligible?.findLast(r=>r.mode==='lesson')??eligible?.findLast(r=>r.mode==='still_images'))?.practice;
+  const when=day===today?'今日':day&&day<today?'上次':'最近上传';
+  const label=!valid?'读取中':!history?'读取失败':!draft?'暂无评价':valid.focus?'已采纳的重点':draft.kind==='manual'?'人工核对':'AI 建议';
+  const frame=draft?.frames.find(f=>f.frame!==undefined&&Number.isFinite(f.time));
+  const target='/analysis/'+id+(draft?'?'+new URLSearchParams(frame?{clip:draft.clip,revision:draft.revision,frame:String(frame.frame)}:{coach:draft.receipt}):'');
+  return <><div className="line-pair today-title"><div><h1>今日训练</h1><small>{new Date().toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',month:'long',day:'numeric',weekday:'long'})}</small></div><Add/></div>
     <Loading a={a}/>{!a.loading&&!a.error&&(latest?<div className="today-grid">
       <div>{playable(latest)?<Cover row={latest} to={'/analysis/'+id} title="回看动作"/>:<Recent a={a} rows={[latest]}/>}
-        <Link className="today-focus" to={'/analysis/'+id}><span><Target size={18}/>{draft?'今日重点':'最近一段'}</span>
-          <h2>{draft?.priority||draft?.text||caption(latest,a.sessions)}<ChevronRight size={20}/></h2>
+        <Link className="today-focus" to={target}><span><Target size={18}/>{when} · {label}</span>
+          <h2>{valid?.focus?.text||draft?.priority||draft?.text||caption(latest,a.sessions)}<ChevronRight size={20}/></h2>
           {draft?.observed&&<p>{draft.observed}</p>}
-          <small>{draft?(draft.kind==='manual'?'人工核对':'AI 推断')+' · '+caption(latest,a.sessions):'进入复盘'}</small></Link></div>
-      <div>{history?.length===0&&<><h2>待分析</h2><Recent a={a} rows={[latest]}/></>}
-        <div className="line-pair"><h2>上次练习</h2><Link to="/sessions">全部课次 <ChevronRight size={15}/></Link></div>
-        {a.rows.length>1?<Recent a={a} rows={a.rows.slice(1,4)}/>:<p>还没有更早的视频。</p>}</div>
+          <small>{day?'课次 '+day:'上传于 '+date(latest.created_at)} · {draft?'查看来源':'进入复盘'}</small></Link></div>
+      <div>{valid&&!history&&<button onClick={a.refresh}>重新读取</button>}
+        <div className="line-pair"><h2>其他练习</h2><Link to="/sessions">全部课次 <ChevronRight size={15}/></Link></div>
+        {a.rows.length>1?<Recent a={a} rows={a.rows.filter(r=>r.id!==id).slice(0,3)}/>:<p>还没有更早的视频。</p>}</div>
     </div>:<p className="state">添加第一段训练视频，留住这次上冰的画面。</p>)}</>;
 }
 
 export function Progress({a}:{a:Archive}){
   const rows=a.rows.filter(playable);
-  const [first,setFirst]=useState(''),[second,setSecond]=useState(''),[ask,setAsk]=useState(false);
-  const selected=[rows.find(r=>r.id===first)??rows[1],rows.find(r=>r.id===second)??rows[0]];
+  const {id_a,id_b}=useParams();
+  const [first,setFirst]=useState(id_a),[second,setSecond]=useState(id_b);
+  const dated=rows.filter(r=>courseDay(r,a.sessions)).sort((a1,b)=>courseDay(b,a.sessions)!.localeCompare(courseDay(a1,a.sessions)!));
+  const recent=dated.find(r=>dated.some(p=>sameMove(r,p)&&courseDay(r,a.sessions)!==courseDay(p,a.sessions)));
+  const earlier=recent&&dated.find(p=>sameMove(p,recent)&&courseDay(p,a.sessions)!==courseDay(recent,a.sessions));
+  const selected=[rows.find(r=>r.id===first)??earlier??rows[1],rows.find(r=>r.id===second)??recent??rows[0]];
   const [before,now]=selected;
   return <div className="progress-page"><h1>成长记录</h1><Loading a={a}/>
     {before&&now?<><h2>两次练习，放在一起看</h2><div className="pair-grid">
-      {selected.map((r,i)=><div key={i}><Cover row={r} to={'/analysis/'+r.id} title={i?'这次':'上次'}/>
-        <select aria-label={i?'第二段原片':'第一段原片'} value={r.id} onChange={e=>{(i?setSecond:setFirst)(e.target.value);setAsk(false)}}>
-          {rows.map(x=><option key={x.id} value={x.id}>{date(x.created_at,true)} · {caption(x,a.sessions)}</option>)}
+      {selected.map((r,i)=><div key={i}><Cover row={r} to={'/analysis/'+r.id} title={courseDay(r,a.sessions)??'回看原片'}/>
+        <select aria-label={i?'第二段原片':'第一段原片'} value={r.id} onChange={e=>{(i?setSecond:setFirst)(e.target.value)}}>
+          {rows.map(x=><option key={x.id} value={x.id}>{courseDay(x,a.sessions)??date(x.created_at,true)} · {caption(x,a.sessions)}</option>)}
         </select></div>)}
-    </div><p>先选同一个动作，打开原片核对拍摄角度和动作阶段。</p>
-    {before.id===now.id?<p>请选择不同的两段视频。</p>:ask?<div className="line-pair"><button onClick={()=>setAsk(false)}>取消</button>
-      <Link className="primary" to={'/compare/'+before.id+'/'+now.id}>确认创建对比任务</Link></div>:
-      <button className="primary" onClick={()=>setAsk(true)}><ArrowLeftRight/>对照两段原片</button>}</>:
+    </div>
+    {before.id===now.id?<p>请选择不同的两段视频。</p>:<GrowthPair key={JSON.stringify([before.id,now.id])} a={a} before={before} now={now}/>}</>:
       !a.loading&&<p>有两段可回放的视频后，就能放在一起看。</p>}
-    <h2>练习足迹</h2><Recent a={a} rows={a.rows.slice(0,3)}/><RecordLinks group="growth"/></div>;
+    <More a={a}/><h2>练习足迹</h2><Recent a={a} rows={a.rows.slice(0,3)}/><RecordLinks group="growth"/></div>;
 }

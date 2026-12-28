@@ -109,8 +109,8 @@ export function sourceLinks(report: SavedReport, item: Observation): {time: numb
   return images.map(image=>({time:image.time,index:image.index,label:`回看依据 ${image.evidence_id ?? `图 ${item.image}`} · ${image.time == null ? `原帧 ${image.index+1}` : `${image.time.toFixed(3)} 秒`}`}));
 }
 
-export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFrame, onEvidence, onCrop, readOnly, sequenceImage, onHistoryChange}: {endpoint: string; revision: string; hasCrop: boolean; readOnly: boolean; sequenceImage?: string;
-  onHistoryChange?: () => void;
+export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFrame, onEvidence, onCrop, readOnly, sequenceImage, onHistoryChange, onNotes}: {endpoint: string; revision: string; hasCrop: boolean; readOnly: boolean; sequenceImage?: string;
+  onHistoryChange?: () => void; onNotes?:(node:HTMLElement|null)=>void;
   checkpoints: {index: number; time: number; image: string; width: number; height: number; bound: boolean}[];
   currentFrame: {index: number; time: number | null};
   onEvidence: (index: number | null, sourceTime?: number) => void; onCrop: (index?: number) => void}) {
@@ -171,11 +171,12 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
     }
     return ()=>controller.abort();
   }, [opened, endpoint, revision, refresh, sequenceImage, sendSequence, refreshEvidence, slowVideo]);
+  const submitting = useRef(false);
   const send = async () => {
-    if (!preview || !approved || !secret || busy || (preview.video && played !== preview.video.sha)
+    if (submitting.current || !preview || !approved || !secret || busy || (preview.video && played !== preview.video.sha)
         || (retry ? !preview.retry_available : preview.status !== "ready" && !combines)) return;
     if (combines && !parentPin) {void enterParentMode();return;}
-    setBusy(true);setError("");setApproved(false);setSecret("");setRetry(false);
+    submitting.current=true;setBusy(true);setError("");setApproved(false);setSecret("");setRetry(false);
     const poll = combines ? window.setInterval(()=>{onHistoryChange?.();},4000) : undefined;
     try {
       const {data} = await apiClient.post<Receipt>(endpoint, {revision, mode, fingerprint:preview.fingerprint, approved:true,retry,
@@ -187,7 +188,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
       else if (data.status === 'failed') setError('这次没有生成练法。可以重新评价，已经收到的观察会直接复用。');
       setRefresh(n=>n+1);
     } catch (e) {setError(describeRequestError(e));setPreviews({});setPlayed(null);setRefresh(n=>n+1);}
-    finally {window.clearInterval(poll);setBusy(false);setPair(false);onHistoryChange?.();}
+    finally {window.clearInterval(poll);submitting.current=false;setBusy(false);setPair(false);onHistoryChange?.();}
   };
   const saveFrames = async () => {
     if (!imageDraft || !preview || imageDraft.length < 2) return;
@@ -203,7 +204,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
       {opened ? "关闭评价" : "AI 评价：预览或查看"}
     </button>
     {opened && <>
-      {!!observations.length && <section aria-label="下次看什么" style={{marginBlock:12}}>
+      {!!observations.length && <section ref={onNotes} aria-label="下次看什么" style={{marginBlock:12}}>
         <h3>下次看什么</h3>
         {[...observations].sort((a,b)=>Number(checkedObservation(b.check))-Number(checkedObservation(a.check))).map(({path,report,item,i,check})=><div key={`${path}-${i}`} style={{marginBlock:10}}>
           <p><strong>{modeLabels[path]}</strong></p>

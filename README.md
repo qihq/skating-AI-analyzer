@@ -103,19 +103,25 @@ and parent. All three share one child profile and the saved clips. The child hom
 watches, favourites and shows today's practice; the grandparent home adds picking and saving
 a clip from the gallery or camera; the parent home keeps the full workbench. Choosing a view
 never unlocks parent mode — adopting or correcting practice advice still needs the parent
-PIN — and `今天一起练` keeps its one sentence in page memory only, so another device must
-confirm it separately.
+PIN. A parent can publish the agreed practice as one sentence for the family (`发布给家人`)
+and update or withdraw it. The short-text endpoint that would carry it
+(`/api/skaters/{who}/practice-today`) exists only in the isolated demo for now, because the
+household backend still needs a server-side implementation; until then `今天一起练` stays
+a local, temporary reminder.
 
 A synthetic demo runs entirely on this machine:
 
 ```powershell
 node frontend/family-studio/checks/synthetic.cjs    # or docs/ui-redesign/IceBuddy-Demo.cmd
 node frontend/family-studio/checks/family.cjs       # Playwright walkthrough, needs Playwright
+node frontend/family-studio/checks/collaboration.cjs
+node frontend/family-studio/checks/consent.cjs
 ```
 
-The design notes live in [docs/ui-redesign](./docs/ui-redesign/README.md); 05 covers the
-three views and motion, 06 the checks and the device checks still pending. Every person,
-clip and judgement in the demo is synthetic.
+The design notes live in [docs/ui-redesign](./docs/ui-redesign/README.md): 05 covers the
+three views and motion, 06 the first round of checks, and 07 the second round with the
+practice-today proposal and its open device checks. Every person, clip and judgement in the
+demo is synthetic.
 
 The studio works from saved evidence, so nothing leaves the house until the exact material
 is confirmed:
@@ -142,6 +148,11 @@ is confirmed:
   remove camera motion, so stages are only for finding frames.
 - **Coach history** is scoped per clip, revision and range, so a second action never sees
   the first action's answers.
+- **Review room.** The filmstrip previews up to twelve trusted timestamps and only seeks on
+  release; timeline, speed, quality and the manual frame tools keep their existing
+  controls. The growth view pairs original frames only when profile, action, revision and
+  human-marked stage all match, and creating a new comparison asks for confirmation. The
+  library loads 24 clips per page with lazy thumbnails, and search covers what is loaded.
 
 Two read-only checks live in `scripts/`: `check_family_action_focus.py <base-url>
 <course-id>` drives Chrome through Playwright with mocked coach-history reads, and

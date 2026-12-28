@@ -63,6 +63,7 @@ export function useMediaController(manifest: MediaManifest | null | undefined) {
     const current = state.sourceFrame?.sourceFrameIndex ?? frameAtPts(state.currentTime)?.sourceFrameIndex;
     return current == null ? false : commitSourceFrame(current + direction);
   }, [commitSourceFrame, frameAtPts, state.currentTime, state.sourceFrame]);
+  const cancelPreview = useCallback(() => setState(current => ({ ...current, previewTime: null })), []);
   const previewSeek = useCallback((time: number) => setState((current) => ({ ...current, previewTime: Math.max(0, time) })), []);
   const togglePlay = useCallback(async () => {
     const video = videoRef.current;
@@ -146,5 +147,5 @@ export function useMediaController(manifest: MediaManifest | null | undefined) {
     setState((current) => ({ ...current, quality: pending.quality, buffering: true, error: "清晰度切换失败，正在恢复视频" }));
   }, [manifest]);
   useEffect(() => () => { switchToken.current += 1; pendingSwitch.current = null; }, []);
-  return { state, source, availableQualities, bindVideo, commitSeek, commitSourceFrame, stepSourceFrame, previewSeek, togglePlay, play, pause, setPlaybackRate, setVolume, setMuted, setQuality, mediaProps: { onLoadedMetadata, onTimeUpdate, onPlay, onPause, onWaiting, onPlaying, onError } };
+  return { state, source, availableQualities, bindVideo, commitSeek, commitSourceFrame, stepSourceFrame, previewSeek, cancelPreview, togglePlay, play, pause, setPlaybackRate, setVolume, setMuted, setQuality, mediaProps: { onLoadedMetadata, onTimeUpdate, onPlay, onPause, onWaiting, onPlaying, onError } };
 }

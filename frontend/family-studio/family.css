@@ -78,9 +78,9 @@
 .day-reminder p{font-size:24px}.day-reminder svg,.no-video svg,.success-tick{color:var(--action)}
 .family-watch .studio-player{border-radius:8px}.family-watch .transport-row button{min-width:56px}
 .family-watch .transport .ice-media-timeline{height:52px}.family-watch .transport-row button svg{width:28px;height:28px}
-.album-grid,.pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;margin-top:18px}
+.album-grid,.pair-grid,.frame-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;margin-top:18px}
 .album-grid a{min-width:0;font-size:17px;font-weight:600}.album-grid a>span:last-child{padding-top:7px;flex-wrap:wrap}
-.album-grid a svg{color:var(--action)}.progress-page{max-width:860px;margin:auto}.pair-grid{margin:0}
+.album-grid a svg{color:var(--action)}.progress-page{max-width:860px;margin:auto}.pair-grid,.frame-pair{margin:0}
 .pair-grid select{width:100%;margin-top:8px}.progress-page h2{margin-top:12px}.progress-page p{color:var(--muted)}
 .progress-page>.primary{justify-self:start}.progress-page .recent-row{gap:16px}
 
@@ -170,3 +170,49 @@
   .family *,.family *::after,.studio-pin,.studio-pin *,.view-sheet::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .family:not(.elder) :is(.primary,.task-link,.star-toggle,.action-dock button):active:not(:disabled){transform:none}
 }
+
+/* 胶片和游标共用原生进度控件的时间轴，不在证据上做补间。 */
+.filmstrip{position:relative;margin:6px 0;isolation:isolate}
+.film-bed{position:relative;height:48px;overflow:hidden;border-radius:6px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 2.5%) var(--paper)}
+.film-bed>*{position:absolute;top:0;height:100%;pointer-events:none}
+.film-bed img{object-fit:cover;border-inline-end:1px solid var(--paper)}
+.film-bed b{border:3px solid var(--action);border-radius:5px;box-shadow:0 0 0 100vw #10243935}
+.film-bed em{width:3px;background:var(--paper);box-shadow:0 0 0 1px var(--action);transform:translateX(-50%)}
+.film-bed i{top:4px;width:9px;height:9px;background:var(--action);border:2px solid var(--paper);border-radius:50%;transform:translateX(-50%)}
+.family.reviewing .filmstrip .ice-media-timeline,.family.reviewing .filmstrip input[type=range]{position:absolute;inset:0;width:100%;height:48px;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.filmstrip:focus-within .film-bed{outline:2px solid var(--action);outline-offset:2px}
+.filmstrip output{position:absolute;bottom:100%;width:116px;padding:4px;text-align:center;transform:translateX(-50%);font-size:12px;color:var(--ink);background:var(--paper);border-radius:6px;pointer-events:none}
+.filmstrip output img{display:block;width:100%;height:62px;object-fit:contain}
+.ruler{display:flex;justify-content:space-between;font:11px/1.6 ui-monospace,monospace;color:var(--muted)}
+.reviewing .transport{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 8px}
+.reviewing .transport>:not(.review-tools,.step-row){grid-column:1/-1}
+.reviewing .transport-row,.review-tools{display:flex;align-items:center;justify-content:space-between;gap:2px}
+.reviewing .transport-row svg,.review-tools svg{width:19px;height:19px}
+.reviewing .transport-time{font-size:13px;line-height:1.15}.reviewing .transport-time b{font-size:15px}
+.review-tools{grid-column:2;justify-content:flex-end;flex-wrap:wrap}
+.family .review-tools button{padding:4px 6px;min-width:44px;border:0;background:none;gap:3px;font-size:14px}
+.family .review-tools [aria-pressed=true]{color:var(--action);background:var(--tint)}
+.step-row{font-size:13px;font-variant-numeric:tabular-nums}
+.family .key-point{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:76px}
+.family .key-point h3{display:flex;align-items:center;gap:7px;font-size:18px;margin:0 0 4px}
+.key-point svg{width:20px;color:var(--action)}.key-point p{margin:0;line-height:1.55}
+.family button.cite-frame{display:grid;gap:3px;flex:0 0 106px;padding:0;border:0;font-size:12px;font-variant-numeric:tabular-nums;color:var(--action);background:none;white-space:normal}
+.cite-frame img{width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--soft);border-radius:6px}
+.frame-view{width:min(96vw,1120px);background:var(--paper);color:var(--ink);padding:12px;border:none;border-radius:8px}
+.frame-view::backdrop{background:#081523ad}.frame-view img{display:block;object-fit:contain;width:100%;max-height:75dvh}
+.family .findings>summary:not([hidden]),.family .history-entry{cursor:pointer;padding:10px 0;color:var(--action);font-size:15px;font-weight:600;text-align:left;justify-content:start}
+.findings>summary[hidden]{display:none}.findings[open]>:not(summary){margin-block:10px}
+.publish-brief{display:grid;gap:10px;padding-block:14px;border-block:1px solid var(--line)}
+.publish-brief input{width:100%}.family .publish-brief button{justify-self:start}
+.family.child .album-grid{display:flex;gap:0;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-inline:contain}
+.child .album-grid a{flex:0 0 100%;scroll-snap-align:start}.album-nav{margin-top:18px}
+.save-steps{display:flex;width:100%;padding:0;list-style:none;gap:8px;margin:0 0 16px;color:var(--muted);font-size:17px}
+.save-steps li{flex:1;border-top:3px solid var(--line);padding-top:6px;text-align:center}
+.save-steps [data-reached=true]{border-color:var(--action);color:var(--action)}.save-steps [aria-current]{font-weight:700}
+.more-films{margin:16px auto}
+@media(min-width:720px){.film-bed,.family.reviewing .filmstrip .ice-media-timeline,.family.reviewing .filmstrip input[type=range]{height:60px}.family button.cite-frame{flex-basis:126px}.reviewing .transport-row{gap:8px}.reviewing .transport-row:not(.step-row){justify-content:flex-start}.reviewing .transport-row select:first-of-type{margin-left:auto}}
+@media(max-width:719px){.family .review-tools button{padding:1px;flex-direction:column;gap:1px;font-size:12px}.focus-pane{margin-block:10px}.family .key-point h3{font-size:17px}.family .step-row span{max-width:68px}.family.reviewing .step-row{flex-wrap:nowrap}.family .review-tools{gap:0}.family.reviewing .transport{gap:0 2px}}
+@media(max-width:359px){.review-tools{grid-column:1/-1;justify-content:space-evenly}}
+@media(prefers-reduced-motion:no-preference){.child .album-grid{scroll-behavior:smooth}.frame-view[open]{animation:enter-page var(--motion-sheet) var(--motion-ease)}}
+
+.matched-frames{display:grid;gap:10px}.matched-frames .frame-pair{grid-template-columns:repeat(2,minmax(0,1fr))}.family .matched-frames .cite-frame{font-size:14px}

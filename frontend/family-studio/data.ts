@@ -6,21 +6,39 @@ export function caption(r:Row,ss:TrainingSessionRecord[]){const s=ss.find(s=>s.i
 export function status(r:Row){return ({ready:'可回放',partial:'部分可回放',pending:'排队中',processing:'处理中',failed:'处理失败'} as Record<string,string>)[r.media_status||''] || '已记录';}
 export function playable(r:Row){return r.media_status==='ready'||r.media_status==='partial';}
 export function movie(r:Row){return `/api/analysis/${encodeURIComponent(r.id)}/video?quality=original`;}
+export const dayKey=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date());
+export function courseDay(row:Row,ss:TrainingSessionRecord[]){
+  return ss.find(s=>s.id===row.session_id)?.session_date?.slice(0,10);
+}
+const size=24;
 export function useArchive(){
-  const [rows,setRows]=useState<Row[]>([]),[sessions,setSessions]=useState<TrainingSessionRecord[]>([]),[people,setPeople]=useState<Skater[]>([]),[who,choose]=useState(()=>localStorage.getItem('icebuddy.studio.skater')||''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[tick,setTick]=useState(0);
-  const refresh=useCallback(()=>setTick(n=>n+1),[]);
+  const [rows,setRows]=useState<Row[]>([]),[sessions,setSessions]=useState<TrainingSessionRecord[]>([]);
+  const [people,setPeople]=useState<Skater[]>([]),[who,choose]=useState(()=>localStorage.getItem('icebuddy.studio.skater')||'');
+  const [error,setError]=useState(''),[loading,setLoading]=useState(true),[tick,setTick]=useState(0);
+  const [offset,setOffset]=useState(0),[more,setMore]=useState(false),[pending,setPending]=useState(false);
+  const refresh=useCallback(()=>{setOffset(0);setTick(n=>n+1)},[]);
   const setWho=useCallback((id:string)=>{
     localStorage.setItem('icebuddy.studio.skater',id);
-    setRows([]);setSessions([]);setLoading(true);choose(id);refresh();
+    setRows([]);setSessions([]);setMore(false);setLoading(true);choose(id);refresh();
   },[refresh]);
-  useEffect(()=>{let live=true; setLoading(true); setError(''); setRows([]);setSessions([]);
-    (async()=>{const p=await fetchSkaters();if(!live)return;setPeople(p);
-      const key=p.find(v=>v.id===who)?.id || (!who?p[0]?.id:'') || '';
-      if(who&&!key)throw Error('档案不可用');
-      const ss=key?await fetchTrainingSessions(key):[];let items:Row[]=[];
-      for(let offset=0;live&&key;offset+=100){const page=await fetchAnalyses({skater_id:key,limit:100,offset});items.push(...page);if(page.length<100)break;}
-      if(live){setSessions(ss);setRows(items.filter(r=>r.skater_id===key&&(r.media_status!=null||r.status==='media_only')).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)));}
-    })().catch(()=>{if(live)setError('连不到家庭设备，暂时无法读取记录。');}).finally(()=>{if(live)setLoading(false);});return()=>{live=false};},[who,tick]);
-  return {rows,sessions,people,who:who||people[0]?.id||'',setWho,loading,error,refresh};
+  useEffect(()=>{
+    let live=true;setPending(true);setError('');
+    (async()=>{
+      const p=await fetchSkaters();if(!live)return;
+      const key=who||p[0]?.id||'';
+      if(key&&!p.some(v=>v.id===key)){setRows([]);setSessions([]);setPeople(p);throw Error('档案不可用')}
+      // 绑定首次选择，防止后台档案重排后标题和视频分属两人。
+      if(!who&&key){setPeople(p);choose(key);live=false;return}
+      const [ss,page]=key?await Promise.all([fetchTrainingSessions(key),fetchAnalyses({skater_id:key,limit:size,offset})]):[[],[]];
+      if(!live)return;
+      const items=page.filter(r=>r.skater_id===key&&(r.media_status!=null||r.status==='media_only'));
+      setPeople(p);setSessions(ss.filter(s=>s.skater_id===key));setMore(page.length===size);
+      setRows(old=>Array.from(new Map([...(offset?old:[]),...items].map(r=>[r.id,r])).values()).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)));
+    })().catch(()=>{if(live)setError('连不到家庭设备，暂时无法读取记录。')})
+      .finally(()=>{if(live){setLoading(false);setPending(false)}});
+    return()=>{live=false};
+  },[who,tick,offset]);
+  return {rows,sessions,people,who,setWho,loading,error,refresh,more,pending,
+    loadMore:()=>{if(!pending&&more)setOffset(offset+size)}};
 }
 export type Archive=ReturnType<typeof useArchive>;

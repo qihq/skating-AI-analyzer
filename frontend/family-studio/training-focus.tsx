@@ -1,7 +1,14 @@
 import {useEffect, useState, useRef} from 'react';
+import type {RefObject} from 'react';
+import type {IceMediaPlayerHandle} from '@family/media/IceMediaPlayer';
+import type {FilmTrack} from '@family/selfuse/ClipReview';
+import type {MediaManifest} from '@family/media/types';
+import {hasSourceTime} from '@family/selfuse/selfuseCopy';
+import {FrameView} from './family-ui';
+import {Publish} from './practice-brief';
 import {Link, useNavigate} from 'react-router-dom';
 import type {ReviewTab} from './workspace';
-import {Download, Heart, Play, Save, Undo2} from 'lucide-react';
+import {ArrowRight, CheckCircle2, Target, Download, Play, Save, Undo2} from 'lucide-react';
 import {apiClient} from '@family/api/client';
 import {useAppMode} from '@family/components/AppModeContext';
 import {describeRequestError} from '@family/selfuse/selfuseCopy';
@@ -23,8 +30,8 @@ type Advice = FocusSource & {text: string; observed: string; limitation: string;
   local_observations?: {time:number; index:number; label:string}[];
   motion_review?: Record<string,string>;
   image_review?: string; comparison_frames?: (Frame & {frame: number})[]};
-type Focus = Advice & {course: string; available: true; feedback?: Record<string, Feedback>};
-type FocusData = {items: (Focus | {course: string; available: false})[]; frames: SelectedFrame[]; month: string};
+export type Focus = Advice & {course: string; available: true; feedback?: Record<string, Feedback>};
+export type FocusData = {items: (Focus | {course: string; available: false})[]; frames: SelectedFrame[]; month: string};
 export type HistoryRow = {fingerprint: string; clip: string; revision: string; range: [number, number]; current: boolean; practice?: Advice;
   observations?: {observation:string; frames:Frame[]}[]; mode:string; status:string};
 
@@ -38,9 +45,9 @@ const frameKey = (frame: SelectedFrame) => `${frame.clip}:${frame.revision}:${fr
 const frameLabel = (frame: Frame) => `${frame.receipt ? '视频' : frame.label ?? '原片'} · ${frame.time.toFixed(3)}${frame.end === undefined ? '' : `–${frame.end.toFixed(3)}`} 秒`;
 const originLabel = (focus: Advice) => focus.kind === 'ai' ? (focus.corrected ? '人工更正' : 'AI 建议 · 用户已采纳') : '人工建议';
 
-export function TrainingFocus({id, requested, refresh, onRequestDone, tab, select, onConfirm, canConfirm, action}: {id: string; action?: string | null;
+export function TrainingFocus({player,manifest,track,original,id, requested, refresh, onRequestDone, tab, select, onConfirm, canConfirm, who, action}: {id: string; action?: string | null;
   requested?: FocusSource; refresh: number; onRequestDone: () => void; tab: ReviewTab; select:(t:ReviewTab)=>void;
-  onConfirm:(text?:string)=>void; canConfirm:boolean}) {
+  onConfirm:(text?:string)=>void; canConfirm:boolean;who:string;player:RefObject<IceMediaPlayerHandle|null>;manifest:MediaManifest|null;track?:FilmTrack;original:()=>void}) {
   const practice=tab==='练法', evidence=tab==='证据';
   const [failed,setFailed]=useState(false);
   const {parentPin, enterParentMode} = useAppMode();
@@ -61,7 +68,7 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, tab, selec
   useEffect(()=>()=>{confirmation.current++;stopPreview.current()},[id,action,parentPin,canConfirm]);
   const current = parentPin ? data?.items.find((item): item is Focus => item.available && item.course === id) : undefined;
   const currentAction = current && `${current.clip}/${current.revision}/${current.range.join(':')}` === action ? current : undefined;
-  const currentHistory = history?.filter(item=>
+  const currentHistory = history?.filter(item=>item.current &&
     `${item.clip}/${item.revision}/${item.range.join(':')}` === action);
   const currentLesson = currentHistory?.findLast(item=>item.practice && item.status === 'saved' && item.mode === 'lesson')?.practice;
   const draft = currentLesson ??
@@ -87,26 +94,29 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, tab, selec
       .then(({data})=>{if (!controller.signal.aborted) {setHistory(data);setFailed(false)}})
       .catch(()=>{if (!controller.signal.aborted) {setHistory(undefined);setFailed(true)}});
     return ()=>controller.abort();
-  },[id,refresh,reload]);
+  },[id,action,refresh,reload]);
 
   useEffect(()=>{
     if (!parentPin) {setData(undefined);return;}
     const controller = new AbortController();
+    setData(undefined);
     apiClient.get<FocusData>(api(id), {signal:controller.signal, headers:{'X-Parent-Pin':parentPin}})
       .then(({data})=>{if (!controller.signal.aborted) setData(data);})
       .catch(reason=>{if (!controller.signal.aborted && reason?.response?.status !== 404) setError(describeRequestError(reason));});
     return ()=>controller.abort();
-  },[id,parentPin,refresh,reload]);
+  },[id,action,parentPin,refresh,reload]);
 
   useEffect(()=>{
     setChoice(saved ? frameKey(saved) : '');setCompleted(!!saved?.completed);setNote(saved?.note ?? '');
   },[selectedOrigin,saved?.clip,saved?.revision,saved?.frame,saved?.note,saved?.completed]);
 
+  const locked=useRef(false);
   async function write(work: () => Promise<unknown>, success: string, refreshData = true) {
-    setBusy(true);setError('');setMessage('');
+    if(locked.current)return false;
+    locked.current=true;setBusy(true);setError('');setMessage('');
     try {await work();if (refreshData) {onConfirm();setReload(n=>n+1);}setMessage(success);return true;}
     catch (reason) {setError(describeRequestError(reason));return false;}
-    finally {setBusy(false);}
+    finally {locked.current=false;setBusy(false);}
   }
 
   async function saveFeedback(source: Focus, frame: SelectedFrame) {
@@ -150,6 +160,23 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, tab, selec
     },'今天的练习已确认，可以切换给家人看。',false);
   }
   const adopted = current?.receipt === draft?.receipt && current?.index === draft?.index && current?.kind === draft?.kind;
+  const linked=(f:Frame)=>action&&track?.scope===action&&track.frames.find(t=>t.index===f.frame&&Math.abs(t.time-f.time)<.001);
+  function jump(f:Frame){
+    const v=player.current?.video(),match=linked(f);
+    if(!match||!v?.videoWidth||!hasSourceTime(v,manifest)||match.time>v.duration)return false;
+    stopPreview.current();player.current?.pause();player.current?.seek(match.time);original();return true;
+  }
+  function keyPoint(good:boolean){
+    if(!draft)return;
+    const key=good?'strength':'priority',text=good?draft.strength:draft.priority??draft.observed;
+    const frame=(draft.claim_frames?.[key]??(good?draft.strength_frames:undefined))?.find(f=>f.frame!==undefined);
+    if(!text||draft.disputed?.includes(key))return;
+    return <div className="key-point">
+      <div><h3>{good?<CheckCircle2/>:<Target/>}{good?'做得好':draft.drill?'下次先练':'下次观察'}</h3><p>{text}</p></div>
+      {frame?.frame!=null&&<FrameView src={picture(id,draft.clip,frame.frame)} label={frameLabel(frame)}
+        onSeek={linked(frame)?()=>jump(frame):undefined}/>}
+    </div>;
+  }
   const samePictures = draft?.strength_frames?.length === draft?.frames.length &&
     draft?.strength_frames?.every((f,i)=>f.frame === draft.frames[i].frame);
   return <section className="tool-pane focus-pane" key={tab} aria-label={practice?'下次训练重点':tab+'内容'}>
@@ -162,6 +189,15 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, tab, selec
     </>}
     {draft && <section key={draft.receipt} aria-label={isLesson && draft.drill ? 'AI 练法' : '动作观察'}
       style={{display:'grid',gap:10,gridTemplateColumns:'minmax(0,1fr)'}}>
+      {tab==='分析'&&<>
+        <small>{draft.kind==='ai'?'AI 推断':'人工核对'}{draft.sources?.length?' · '+draft.sources.join('＋'):''}</small>
+        {!draft.historical&&!draft.practice_unsafe?<>{keyPoint(true)}{keyPoint(false)}
+          {!draft.priority&&!draft.observed&&<p>{draft.text}</p>}
+          {draft.limitation&&<small>无法判断：{draft.limitation}</small>}
+          <button className="primary" onClick={()=>select('练法')}>查看练法<ArrowRight size={18}/></button></>:<p>这条建议需重新核对，暂不用于练习。</p>}
+      </>}
+      <details className="findings" open={tab!=='分析'}>
+      <summary hidden={tab!=='分析'}>完整发现与逐句核对</summary>
       <p><strong>{isLesson ? `AI 推断 · ${draft.sources?.join('＋')}` : draft.kind === 'ai' ? '历史 AI 观察' : '人工核对'}</strong>{draft.model && ` · ${draft.model}`}</p>
       {draft.historical && <p role="status">{draft.practice_unsafe ? '画面无法支持这份练法。' : '家长指出这份评价的依据有误。'}旧练法保留供回看，不能再采纳。
         {!evidence&&<button onClick={()=>select('证据')}>去 AI 评价重新核对</button>}</p>}
@@ -215,15 +251,17 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, tab, selec
         {!samePictures && draft.frames.map(f=>f.frame!==undefined && <Link key={f.time} to={sourcePath({...draft,course:id},f)}>
           <img style={{width:'100%',height:132,objectFit:'contain'}} alt={frameLabel(f)} src={picture(id,draft.clip,f.frame)}/></Link>)}
         <button type="button" style={{gridColumn:'1/-1'}} className="secondary" onClick={()=>{
-          const v=document.querySelector<HTMLVideoElement>('.screen-side video');
-          if(!v) return;
+          const v=player.current?.video();
+          if(!v?.videoWidth||!hasSourceTime(v,manifest)||!draft.frames.every(f=>linked(f)||f.frame===undefined&&f.receipt&&f.time>=0&&f.time<=v.duration)){
+            setMessage('无法确认原片时间，请查看静帧。');return;
+          }
           stopPreview.current();
           const rate=v.playbackRate;
           const end=Math.min(v.duration,Math.max(...draft.frames.map(f=>f.end ?? f.time+.4)));
-          const tick=()=>{if(v.currentTime>=end){v.pause();v.currentTime=end;}};
+          const tick=()=>{if(v.currentTime>=end){v.pause();player.current?.seek(end);}};
           const stop=()=>{v.removeEventListener('timeupdate',tick);v.removeEventListener('pause',stop);v.playbackRate=rate;stopPreview.current=()=>{};};
           stopPreview.current=stop;
-          v.currentTime=Math.max(0,draft.frames[0].time-.35);v.playbackRate=.5;
+          player.current?.seek(Math.max(0,draft.frames[0].time-.35));v.playbackRate=.5;
           v.addEventListener('timeupdate',tick);v.addEventListener('pause',stop);
           v.scrollIntoView({block:'nearest'});void v.play().catch(stop);
         }}><Play size={16}/>半速回看 {draft.frames.map(f=>f.label).join(' 至 ')}</button>
@@ -257,7 +295,8 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, tab, selec
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{draft.frames.map(frame=><Link className="secondary" key={frame.time}
         to={sourcePath({...draft,course:id},frame)}>
         {frame.label === draft.checkpoint ? '回看练法依据' : '回看观察依据'} · {frameLabel(frame)}</Link>)}</div>
-      {tab==='分析'&&<button className="secondary" onClick={()=>select('练法')}>查看练法</button>}
+      </details>
+      {tab==='分析'&&<button className="bare history-entry" onClick={()=>select('证据')}>证据与历史回答 <ArrowRight size={16}/></button>}
       {practice && !draft.historical && !draft.practice_unsafe && (adopted ? <p role="status">用户已采纳{current?.corrected ? '，练法已人工更正。' : '。'}</p> : (!isLesson || draft.drill) && <button type="button" className="primary" disabled={busy}
         onClick={()=>parentPin ? void write(async()=>{
           const {data: focus} = await apiClient.put<Advice>(api(id),{receipt:draft.receipt,index:draft.index,kind:draft.kind},{headers});
@@ -283,6 +322,7 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, tab, selec
       </div>}
       {!current && !!data && !requested && !draft && !focus && <p>本课还没有训练重点。</p>}
       {data?.items.some(item=>!item.available) && <p>有一条旧建议已失效，暂不用于练习。</p>}
+      {canConfirm&&(!currentAction||current?.historical)&&<Publish who={who} pin={parentPin} local={shareToday} locked={busy} clear={()=>onConfirm()}/>}
       {current?.historical ? <>
         <details><summary>历史采纳记录 · 仅供回看</summary>{!!current.disputed?.length && <p>家长已指出这条建议的画面依据有争议。</p>}<p>{current.text}</p>
           {current.frames.map(f=><Link key={f.time} to={sourcePath(current,f)}>{frameLabel(f)}</Link>)}
@@ -292,7 +332,8 @@ export function TrainingFocus({id, requested, refresh, onRequestDone, tab, selec
       </> : current && (currentAction ? <>
         <p><strong>{draft && draft.receipt !== current.receipt ? '已采纳的旧建议' : '已存训练重点'} · {originLabel(current)}</strong>　{current.text}</p>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{current.frames.map(frame=><Link className="secondary" key={frame.time} to={sourcePath(current,frame)}>回看 {frameLabel(frame)}</Link>)}</div>
-        {canConfirm && !current.practice_unsafe && !current.disputed?.length && <button disabled={busy} className="primary" onClick={shareToday}><Heart size={18}/>今天一起练</button>}
+        {canConfirm&&<Publish key={action+current.text} who={who} pin={parentPin} local={shareToday} locked={busy}
+          clear={()=>onConfirm()} source={!current.disputed?.length&&!current.practice_unsafe?current:undefined}/>}
         <label>更正训练重点<textarea maxLength={240} value={correction ?? current.text} onChange={e=>setCorrection(e.target.value)}/></label>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
           <button className="secondary" disabled={busy || !correction?.trim() || correction===current.text} onClick={async()=>{

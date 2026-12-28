@@ -1,14 +1,18 @@
 # IceBuddy 家庭复盘
 
-2026-12-27　｜　本机 v2　｜　三种展示模式和动效已接入前端，尚未部署
+2026-12-27　｜　本机 v2　｜　第二轮家庭协作与复盘，尚未部署
 
-**[Windows 双击启动合成演示](IceBuddy-Demo.cmd)**　·　[试用说明、实际截图和检查记录](06-family-checks.md)　·　[三种家庭用法与动效](05-family-pwa-motion.md)
+**[Windows 双击启动合成演示](IceBuddy-Demo.cmd)**　·　[第二轮试用、截图与 P01 至 P14 结果](07-round2.md)　·　[三种家庭用法与动效](05-family-pwa-motion.md)
 
-点右上角切换模式。建议先试外婆存片，再用家长模式采纳练法、点「今天一起练」，最后切给小朋友回看。演示 PIN 为 1234，只用合成样片，不会连接家庭服务。
+点右上角的名字切换模式。先试外婆存片，再用家长模式点「查看来源」，到「练法」采纳练习，点「发布给家人」，最后切给小朋友回看。演示 PIN 为 1234，只用合成样片，不会连接家庭服务。
 
-![外婆、孩子和家长首页。拍摄入口为模拟设备能力](screens/family-homes.png)
+跨设备提醒需要安全的短句接口。目前只在隔离演示中验证过，正式服务尚未接入。旧服务明确返回 404 时，「今天一起练」只在本机临时展示。
 
-[外婆首页](screens/family-elder.png) · [选片预览](screens/family-preview.png) · [保存成功](screens/family-saved.png) · [孩子首页](screens/family-child.png) · [家长首页](screens/family-today.png) · [复盘](screens/family-review.png) · [桌面](screens/family-desktop.png)
+| 陪练长辈 | 小朋友 | 家长 |
+|---|---|---|
+| ![外婆首页](screens/round2-elder.png) | ![孩子首页](screens/round2-child.png) | ![家长首页](screens/round2-parent.png) |
+
+[手机复盘](screens/round2-review.png) · [成长](screens/round2-growth.png) · [iPad 竖屏](screens/round2-ipad-portrait.png) · [iPad 横屏](screens/round2-ipad-landscape.png) · [桌面](screens/round2-desktop.png)
 
 ## 家长版原设计稿
 
@@ -37,7 +41,8 @@
 | [03　设计系统](03-design-system.md) | 字号、颜色、触控、横竖屏变化、异常状态和动效 |
 | [04　确认后的开发计划](04-delivery-plan.md) | 组件分工、现有数据契约、功能清单、回归风险、14 组 Playwright 检查、家长试用任务 |
 | [05　三种家庭用法](05-family-pwa-motion.md) | 手机主屏、权限、动效、家庭任务 |
-| [06　试用和检查记录](06-family-checks.md) | 新版实图、合成演示、Playwright、真机待查项 |
+| [06　第一轮试用和检查记录](06-family-checks.md) | 第一轮实图、合成演示、Playwright、真机待查项 |
+| [07　第二轮家庭协作与复盘](07-round2.md) | 试用、前后截图、家庭提醒接口、P01 至 P14 结果与真机待查项 |
 
 ## 原画板的范围
 
