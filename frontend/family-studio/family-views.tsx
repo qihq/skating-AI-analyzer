@@ -93,9 +93,9 @@ function SimpleHome({a,child,text,online,onSaving}:SimpleProps){
 export function SimpleRoutes({a,child,text,failed,online,at:loc,onSaving}:SimpleProps & {at:Location}){
   // 保存回执已到，后台刷新片库时保留成功提示和下一步操作。
   const saved=!child&&loc.pathname.startsWith('/saved/')&&loc.state?.saved&&loc.state.who===a.who;
-  if(!saved&&(a.error||a.loading))return <Loading a={a}/>;
+  if(!saved&&(a.loading||(a.error&&!a.people.some(p=>p.id===a.who))))return <Loading a={a}/>;
   if(!a.who)return <p className="state">请家长先在设置里添加孩子的档案。</p>;
-  return <Routes location={loc}>
+  return <>{!saved&&a.error&&<Loading a={a}/>}<Routes location={loc}>
     <Route path="/review" element={<SimpleHome onSaving={onSaving} a={a} child={child} text={text} online={online}/>}/>
     <Route path="/watch/:id" element={<Watch key={a.who+loc.pathname} a={a}/>}/>
     <Route path="/album" element={<AlbumPage a={a} child={child}/>}/>
@@ -103,7 +103,7 @@ export function SimpleRoutes({a,child,text,failed,online,at:loc,onSaving}:Simple
       <p>{text||(failed?'暂时读不到家庭提醒。':'等家长确认今天的练习。')}</p>{text&&<small><Check/>家长已确认</small>}</div>}/>
     {!child&&<Route path="/saved/:id" element={<Saved a={a}/>}/>}
     <Route path="*" element={<Navigate replace to="/review"/>}/>
-  </Routes>;
+  </Routes></>;
 }
 
 function Saved({a}:{a:Archive}){

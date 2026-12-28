@@ -86,7 +86,7 @@ async function start(demo=false,cooperate=demo,clock=()=>new Date()){
    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'");
    const send=(x,n=200)=>{res.writeHead(n,{'Content-Type':'application/json'});res.end(JSON.stringify(x))};
    if(!p.startsWith('/api/')){
-     const target=path.join(site,/^\/(assets\/[a-zA-Z0-9._-]+|brand.svg|icon-\d+.png|studio.webmanifest|sw.js|offline.html)$/.test(p)?p:'index.html');
+     const target=path.join(site,/^\/(assets\/[a-zA-Z0-9._-]+|brand.svg|icon-\d+.png|(studio|site)\.webmanifest|sw.js|offline.html)$/.test(p)?p:'index.html');
      if(!fs.existsSync(target))return send({},404);
      if(demo && target===path.join(site,'index.html')){
        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});

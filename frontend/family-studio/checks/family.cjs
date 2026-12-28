@@ -163,11 +163,19 @@ async function devices({base,sample,p,el,button,click,choose,until,snap,writes})
     }
     await resize(390,844);
   }
+  await p.goto(base+'/offline.html');
+  const manifest=await p.evaluate(async()=>{
+    for(const name of ['icebuddy-shell-v1','icebuddy-studio-offline-v1','icebuddy-studio-offline-v2','other-app'])await caches.open(name);
+    return fetch('/site.webmanifest').then(r=>r.json());
+  });
+  assert.equal(manifest.id,'/home');assert.equal(manifest.start_url,'/review');
   await p.goto(base+'/review');
   await el('.film-cover').waitFor();
   await check('home');
   const cdp=await p.context().newCDPSession(p);
   await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
+  await until(()=>!!navigator.serviceWorker.controller);
+  assert.deepEqual((await p.evaluate(()=>caches.keys())).sort(),['icebuddy-studio-offline-v3','other-app']);
   const {installabilityErrors}=await cdp.send('Page.getInstallabilityErrors');
   console.log('install',installabilityErrors);
   assert.deepEqual(installabilityErrors,[]);
@@ -233,6 +241,7 @@ async function devices({base,sample,p,el,button,click,choose,until,snap,writes})
   await until(()=>document.querySelector('.pick-video video')?.readyState>=2);
   await check('adding',true);
   const save=button('保存到家庭片库');
+  const original=await el('.pick-video video').elementHandle();
   await p.context().setOffline(true);
   await el('.connection').waitFor();
   assert(await save.isDisabled());
@@ -240,6 +249,7 @@ async function devices({base,sample,p,el,button,click,choose,until,snap,writes})
   await p.context().setOffline(false);
   await el('.connection').waitFor({state:'hidden'});
   await until(()=>!!document.querySelector('.easy-confirm button:enabled'));
+  assert(await original.evaluate(v=>v.isConnected&&v.currentSrc.startsWith('blob:')));
   assert.equal(writes.length,0);
   await p.route('**/api/analysis/upload',r=>r.fulfill({status:503,json:{}}));
   await save.click();
@@ -259,8 +269,8 @@ async function devices({base,sample,p,el,button,click,choose,until,snap,writes})
 }
 
 async function standalone({work,base}){
-  const url=base+'/review';
   for(let i=0;i<2;i++){
+    const url=base+(i?'/home':'/review');
     const context=await chromium.launchPersistentContext(path.join(work,'standalone'),{
       ...browserOptions,args:['--app='+url]
     });
@@ -269,6 +279,7 @@ async function standalone({work,base}){
       p.setDefaultTimeout(12000);
       if(p.url()!==url)await p.goto(url);
       await p.locator('.mode-selector').waitFor();
+      assert.equal(p.url(),base+'/review');
       assert(await p.evaluate(()=>matchMedia('(display-mode: standalone)').matches));
       if(!i){
         await p.locator('.mode-selector').click();
@@ -277,7 +288,7 @@ async function standalone({work,base}){
       await p.locator('.easy-add').waitFor();
     }finally{await context.close()}
   }
-  console.log('Chromium 独立窗口重开通过');
+  console.log('Chromium 独立窗口旧图标重开通过');
 }
 
 async function main(){

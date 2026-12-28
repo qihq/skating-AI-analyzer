@@ -72,17 +72,36 @@ export function Today({a}:{a:Archive}){
 }
 
 export function Progress({a}:{a:Archive}){
-  const rows=a.rows.filter(playable);
   const {id_a,id_b}=useParams();
+  const [linked,setLinked]=useState<Row[]>(),[retry,setRetry]=useState(0);
+  const ready=a.people.some(p=>p.id===a.who);
+  useEffect(()=>{
+    if(!id_a||!id_b||!ready)return;
+    const request=new AbortController();
+    async function read(id:string){
+      if(!/^[a-zA-Z0-9_-]+$/.test(id))throw Error();
+      const {data}=await apiClient.get<Row>('/analysis/'+encodeURIComponent(id),{signal:request.signal});
+      if(data.id!==id||data.skater_id!==a.who||!playable(data))throw Error();
+      return data;
+    }
+    Promise.all([read(id_a),read(id_b)]).then(pair=>{
+      if(!request.signal.aborted)setLinked(pair);
+    }).catch(()=>{if(!request.signal.aborted)setLinked([])});
+    return()=>request.abort();
+  },[id_a,id_b,a.who,ready,retry]);
   const [first,setFirst]=useState(id_a),[second,setSecond]=useState(id_b);
+  if(!ready&&!a.error&&!a.loading)return <p className="state">请先添加孩子的档案。</p>;
+  if(id_a&&id_b&&(!ready||!linked?.length))return <div className="progress-page"><h1>成长记录</h1><Loading a={a}/>
+    {!a.loading&&!a.error&&(linked?<div className="state" role="alert">当前档案无法回放链接中的两段原片。<button onClick={()=>{setLinked(undefined);setRetry(n=>n+1)}}>重新读取</button><Link to="/progress-view">手动选择视频</Link></div>:<p role="status">正在核对两段原片…</p>)}</div>;
+  const rows=Array.from(new Map([...a.rows.filter(playable),...linked??[]].map(r=>[r.id,r])).values());
   const dated=rows.filter(r=>courseDay(r,a.sessions)).sort((a1,b)=>courseDay(b,a.sessions)!.localeCompare(courseDay(a1,a.sessions)!));
   const recent=dated.find(r=>dated.some(p=>sameMove(r,p)&&courseDay(r,a.sessions)!==courseDay(p,a.sessions)));
   const earlier=recent&&dated.find(p=>sameMove(p,recent)&&courseDay(p,a.sessions)!==courseDay(recent,a.sessions));
-  const selected=[rows.find(r=>r.id===first)??earlier??rows[1],rows.find(r=>r.id===second)??recent??rows[0]];
+  const selected=[first?rows.find(r=>r.id===first):earlier??rows[1],second?rows.find(r=>r.id===second):recent??rows[0]];
   const [before,now]=selected;
   return <div className="progress-page"><h1>成长记录</h1><Loading a={a}/>
     {before&&now?<><h2>两次练习，放在一起看</h2><div className="pair-grid">
-      {selected.map((r,i)=><div key={i}><Cover row={r} to={'/analysis/'+r.id} title={courseDay(r,a.sessions)??'回看原片'}/>
+      {[before,now].map((r,i)=><div key={i}><Cover row={r} to={'/analysis/'+r.id} title={courseDay(r,a.sessions)??'回看原片'}/>
         <select aria-label={i?'第二段原片':'第一段原片'} value={r.id} onChange={e=>{(i?setSecond:setFirst)(e.target.value)}}>
           {rows.map(x=><option key={x.id} value={x.id}>{courseDay(x,a.sessions)??date(x.created_at,true)} · {caption(x,a.sessions)}</option>)}
         </select></div>)}

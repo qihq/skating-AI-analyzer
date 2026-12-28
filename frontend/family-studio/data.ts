@@ -16,7 +16,10 @@ export function useArchive(){
   const [people,setPeople]=useState<Skater[]>([]),[who,choose]=useState(()=>localStorage.getItem('icebuddy.studio.skater')||'');
   const [error,setError]=useState(''),[loading,setLoading]=useState(true),[tick,setTick]=useState(0);
   const [offset,setOffset]=useState(0),[more,setMore]=useState(false),[pending,setPending]=useState(false);
-  const refresh=useCallback(()=>{setOffset(0);setTick(n=>n+1)},[]);
+  const [resuming,setResuming]=useState(false);
+  const refresh=useCallback(()=>{setResuming(false);setOffset(0);setTick(n=>n+1)},[]);
+  // 新上传会改变分页位置。保留已翻到的旧片，下一页从新首屏末尾接着读。
+  const resume=useCallback(()=>{setResuming(true);setOffset(0);setTick(n=>n+1)},[]);
   const setWho=useCallback((id:string)=>{
     localStorage.setItem('icebuddy.studio.skater',id);
     setRows([]);setSessions([]);setMore(false);setLoading(true);choose(id);refresh();
@@ -33,12 +36,15 @@ export function useArchive(){
       if(!live)return;
       const items=page.filter(r=>r.skater_id===key&&(r.media_status!=null||r.status==='media_only'));
       setPeople(p);setSessions(ss.filter(s=>s.skater_id===key));setMore(page.length===size);
-      setRows(old=>Array.from(new Map([...(offset?old:[]),...items].map(r=>[r.id,r])).values()).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)));
+      setRows(old=>{
+        const keep=offset?old:resuming&&page.length===size?old.filter(r=>Date.parse(r.created_at)<=Date.parse(page[size-1].created_at)):[];
+        return Array.from(new Map([...keep,...items].map(r=>[r.id,r])).values()).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
+      });
     })().catch(()=>{if(live)setError('连不到家庭设备，暂时无法读取记录。')})
       .finally(()=>{if(live){setLoading(false);setPending(false)}});
     return()=>{live=false};
-  },[who,tick,offset]);
-  return {rows,sessions,people,who,setWho,loading,error,refresh,more,pending,
-    loadMore:()=>{if(!pending&&more)setOffset(offset+size)}};
+  },[who,tick,offset,resuming]);
+  return {rows,sessions,people,who,setWho,loading,error,refresh,resume,more,pending,
+    loadMore:()=>{if(!pending&&more){setResuming(false);setOffset(offset+size)}}};
 }
 export type Archive=ReturnType<typeof useArchive>;

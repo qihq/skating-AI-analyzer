@@ -32,11 +32,30 @@ async function check(){
   }
   try{
     const elder=await open('elder'),kid=await open('child'),p=await open('parent');
+    await kid.getByText('成长相册').tap();
+    await kid.locator('.album-grid a').nth(2).waitFor();
+    const initialAlbum=await kid.locator('.album-grid').elementHandle();
+    await kid.route('**/api/analysis/?**',r=>r.fulfill({status:503,json:{}}),{times:1});
+    await kid.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+    await kid.getByText(/连不到家庭设备/).waitFor();
+    assert(await initialAlbum.evaluate(e=>e.isConnected&&e.children.length===3));
     const pick=elder.waitForEvent('filechooser');await click(elder,'从相册选视频');await(await pick).setFiles(sample);
+    await elder.locator('.easy-confirm').waitFor();
+    await elder.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await elder.locator('.easy-confirm button:enabled').waitFor();await twice(button(elder,'保存到家庭片库'));
     await elder.getByText('视频已保存').waitFor();assert.deepEqual(writes,['POST /api/analysis/upload']);
     const reload=kid.waitForResponse(r=>r.url().includes('/api/analysis/?'));
-    await kid.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await reload;await kid.locator('a[href="/watch/sample-3"]').click();await kid.locator('.family-watch video').waitFor();
+    await kid.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await reload;
+    await kid.getByText(/连不到家庭设备/).waitFor({state:'hidden'});
+    await kid.locator('a[href="/watch/sample-3"]').waitFor();assert(await initialAlbum.evaluate(e=>e.isConnected));
+    await kid.locator('a[href="/watch/sample-3"]').tap();
+    const playing=kid.locator('.family-watch video');
+    await playing.evaluate(async v=>{v.muted=true;await v.play()});
+    await kid.waitForFunction(()=>document.querySelector('.family-watch video')?.currentTime>0);
+    assert.match(await playing.evaluate(v=>v.currentSrc),/analysis\/sample-3\/video/);
+    const same=await playing.elementHandle();
+    await kid.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+    assert(await same.evaluate(v=>v.isConnected&&!v.paused));
     await kid.goto(base+'/album');await click(kid,'下一个');await kid.getByText('2 / 4').waitFor();
     await p.reload();await p.getByText('新保存的合成视频',{exact:false}).first().waitFor();
     await p.locator('.today-focus').filter({hasText:'AI 建议'}).waitFor();
@@ -176,4 +195,15 @@ async function extra({p,base,work,writes,snap}){
   assert(!called.some(path=>path.endsWith('/video')));await p.getByLabel('搜索视频').fill('没有这个动作');
   await click(p,'清除筛选');assert.equal(await p.locator('.shelf-item').count(),31);
   console.log('模拟省流 31 段：首屏 24，按需下一页 7，原片请求 0。');
+  await go('/compare/B/A');await p.getByText('打开已有对比').waitFor();
+  assert.equal(await p.getByLabel('第一段原片').inputValue(),'B');
+  assert.equal(await p.getByLabel('第二段原片').inputValue(),'A');
+  for(const bad of [{id:'B',skater_id:'other'},{id:'C',skater_id:'ice'},null]){
+    await p.route('**/api/analysis/B',r=>r.fulfill({status:bad?200:404,json:{...bad,media_status:'ready'}}),{times:1});
+    called.length=0;await go('/compare/B/A');await p.getByText(/当前档案无法回放/).waitFor();
+    assert.equal(await p.locator('.pair-grid').count(),0);
+    assert(!called.some(s=>/clip-review|comparisons|\/video$/.test(s)));
+  }
+  await click(p,'重新读取');await p.getByText('打开已有对比').waitFor();
+  console.log('跨页指定原片与错档、错 ID、缺片阻断和重试通过');
 }

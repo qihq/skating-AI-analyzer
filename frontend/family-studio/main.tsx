@@ -59,15 +59,16 @@ function App(){const a=useArchive(),current=useLocation(),navigate=useNavigate()
     window.addEventListener('online',network);window.addEventListener('offline',network);
     return()=>{window.removeEventListener('online',network);window.removeEventListener('offline',network)};
   },[]);
+  const refreshOnResume=(home||(!parent&&loc.pathname==='/album'))&&!loc.state?.preview&&!menu&&!savingAt;
   useEffect(()=>{
-    if(!home||menu||savingAt)return;
-    const resume=()=>{if(!document.hidden && navigator.onLine)a.refresh()};
+    if(!refreshOnResume)return;
+    const resume=()=>{if(!document.hidden && navigator.onLine)a.resume()};
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('online',resume);
     const restore=(event:PageTransitionEvent)=>{if(event.persisted)resume()};
     window.addEventListener('pageshow',restore);
     return()=>{document.removeEventListener('visibilitychange',resume);window.removeEventListener('online',resume);window.removeEventListener('pageshow',restore)};
-  },[home,menu,savingAt,a.refresh]);
+  },[refreshOnResume,a.resume]);
   useEffect(()=>{
     if(!reminder)return;
     const check=()=>{if(reminder.day!==new Date().toDateString()||reminder.who!==a.who)setReminder(undefined)};
@@ -127,5 +128,17 @@ function App(){const a=useArchive(),current=useLocation(),navigate=useNavigate()
   </div>;
 }
 export function Add(){return <Link className="primary" to="/upload"><Plus size={18}/>添加视频</Link>}
+// 老主屏图标从 /home 启动。普通浏览器和站内成长链接仍使用原路由。
+if(location.pathname==='/home'&&!location.search&&!location.hash&&
+  (matchMedia('(display-mode: standalone)').matches||(navigator as Navigator & {standalone?:boolean}).standalone)){
+  history.replaceState(history.state,'','/review');
+}
 createRoot(document.getElementById('root')!).render(<BrowserRouter><AppearanceProvider><CapabilityProvider><AppModeProvider sessionOnly><App/></AppModeProvider></CapabilityProvider></AppearanceProvider></BrowserRouter>);
-if('serviceWorker' in navigator && window.isSecureContext)window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{});});
+if('serviceWorker' in navigator && window.isSecureContext)window.addEventListener('load',()=>{
+  navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(registration=>{
+    // 新版接管下次导航，保留眼前的上传、选片和播放。
+    const update=()=>{if(!document.hidden&&navigator.onLine)void registration.update().catch(()=>{})};
+    document.addEventListener('visibilitychange',update);
+    window.addEventListener('online',update);
+  }).catch(()=>{});
+});
