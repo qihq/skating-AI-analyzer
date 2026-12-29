@@ -160,6 +160,8 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
     },'今天的练习已确认，可以切换给家人看。',false);
   }
   const adopted = current?.receipt === draft?.receipt && current?.index === draft?.index && current?.kind === draft?.kind;
+  const hasPractice = Boolean(draft && (isLesson ? draft.drill && draft.check : draft.text && draft.frames.length)
+    && !draft.historical && !draft.practice_unsafe && !draft.disputed?.some(key=>['drill','checkpoint'].includes(key)));
   const linked=(f:Frame)=>action&&track?.scope===action&&track.frames.find(t=>t.index===f.frame&&Math.abs(t.time-f.time)<.001);
   function jump(f:Frame){
     const v=player.current?.video(),match=linked(f);
@@ -168,11 +170,12 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
   }
   function keyPoint(good:boolean){
     if(!draft)return;
-    const key=good?'strength':'priority',text=good?draft.strength:draft.priority??draft.observed;
-    const frame=(draft.claim_frames?.[key]??(good?draft.strength_frames:undefined))?.find(f=>f.frame!==undefined);
+    const key=good?'strength':draft.priority?'priority':'drill';
+    const text=good?draft.strength:draft.priority??(hasPractice?(draft.drill??draft.text):undefined);
+    const frame=(draft.claim_frames?.[key]??(good?draft.strength_frames:draft.priority?undefined:draft.frames))?.find(f=>f.frame!==undefined);
     if(!text||draft.disputed?.includes(key))return;
     return <div className="key-point">
-      <div><h3>{good?<CheckCircle2/>:<Target/>}{good?'做得好':draft.drill?'下次先练':'下次观察'}</h3><p>{text}</p></div>
+      <div><h3>{good?<CheckCircle2/>:<Target/>}{good?'做得好':hasPractice?'下次先练':'下次观察'}</h3><p>{text}</p></div>
       {frame?.frame!=null&&<FrameView src={picture(id,draft.clip,frame.frame)} label={frameLabel(frame)}
         onSeek={linked(frame)?()=>jump(frame):undefined}/>}
     </div>;
@@ -194,7 +197,9 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
         {!draft.historical&&!draft.practice_unsafe?<>{keyPoint(true)}{keyPoint(false)}
           {!draft.priority&&!draft.observed&&<p>{draft.text}</p>}
           {draft.limitation&&<small>无法判断：{draft.limitation}</small>}
-          <button className="primary" onClick={()=>select('练法')}>查看练法<ArrowRight size={18}/></button></>:<p>这条建议需重新核对，暂不用于练习。</p>}
+          <button className="primary" onClick={()=>select(hasPractice?'练法':'证据')}>
+            {hasPractice?'查看练法':'回看动作与证据'}<ArrowRight size={18}/>
+          </button></>:<p>这条建议需重新核对，暂不用于练习。</p>}
       </>}
       <details className="findings" open={tab!=='分析'}>
       <summary hidden={tab!=='分析'}>完整发现与逐句核对</summary>
@@ -353,7 +358,7 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
         <p>{focus.kind === 'ai' ? 'AI 观察' : '人工核对'}：{focus.observed}</p>{focus.limitation && <p>不能确认：{focus.limitation}</p>}
         <p>两段动作对照，不判断进步。</p>
         <label>本课核对帧<select value={choice} onChange={e=>{
-          setChoice(e.target.value);const frame=data?.frames.find(f=>frameKey(f)===e.target.value);if(frame) navigate(practicePath(id,frame),{replace:true});
+          setChoice(e.target.value);const frame=data?.frames.find(f=>frameKey(f)===e.target.value);if(frame) navigate(practicePath(id,frame),{replace:true,state:{tab:'练法'}});
         }}><option value="">选择原片时刻</option>{saved && !data?.frames.some(f=>frameKey(f)===frameKey(saved)) &&
           <option value={frameKey(saved)}>已存时刻 · {frameLabel(saved)}</option>}
           {data?.frames.map(f=><option key={frameKey(f)} value={frameKey(f)}>{frameLabel(f)}</option>)}</select></label>
@@ -364,7 +369,7 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
           </figure>)}</div>
           <div><strong>本次原片</strong>{(chosen ?? saved) && (()=>{const f=(chosen ?? saved)!;return <figure style={{margin:'8px 0'}}>
             <img src={picture(id,f.clip,f.frame)} alt={`本次 ${frameLabel(f)}`} style={{width:'100%',display:'block'}}/>
-            <Link className="secondary" to={practicePath(id,f)}>回看 {frameLabel(f)}</Link>
+            <Link className="secondary" to={practicePath(id,f)} state={{tab:'练法'}}>回看 {frameLabel(f)}</Link>
           </figure>;})()}</div>
         </div>
         <label><input type="checkbox" checked={completed} onChange={e=>setCompleted(e.target.checked)}/>这次已练</label>

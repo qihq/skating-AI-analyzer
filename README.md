@@ -104,10 +104,11 @@ watches, favourites and shows today's practice; the grandparent home adds pickin
 a clip from the gallery or camera; the parent home keeps the full workbench. Choosing a view
 never unlocks parent mode — adopting or correcting practice advice still needs the parent
 PIN. A parent can publish the agreed practice as one sentence for the family (`发布给家人`)
-and update or withdraw it. The short-text endpoint that would carry it
-(`/api/skaters/{who}/practice-today`) exists only in the isolated demo for now, because the
-household backend still needs a server-side implementation; until then `今天一起练` stays
-a local, temporary reminder.
+and update or withdraw it. The short-text endpoint (`/api/skaters/{who}/practice-today`) is
+implemented in the household candidate image and was checked there with synthetic clips on
+a separate data volume; the NAS is not upgraded yet, and this public repository still ships
+only the frontend and its synthetic checks. Until the service is upgraded, `今天一起练`
+stays a local, temporary reminder.
 
 A synthetic demo runs entirely on this machine:
 
@@ -119,9 +120,16 @@ node frontend/family-studio/checks/consent.cjs
 ```
 
 The design notes live in [docs/ui-redesign](./docs/ui-redesign/README.md): 05 covers the
-three views and motion, 06 the first round of checks, and 07 the second round with the
-practice-today proposal and its open device checks. Every person, clip and judgement in the
-demo is synthetic.
+three views and motion, 06 the first round of checks, 07 the second round, and 08 the third
+round with household service integration, PWA upgrade and the NAS handover. Every person,
+clip and judgement in the demo is synthetic.
+
+When the grandparent saves a clip, the other open family views refresh their albums on
+returning to the foreground without interrupting playback, picking or saving. Old
+comparison links are checked against both specified video IDs and the profile even when the
+clips are not on the first page, and a missing or mismatched clip is never replaced by
+another. The family PWA service worker uses a new cache version on upgrade and removes only
+the three known older app caches.
 
 The studio works from saved evidence, so nothing leaves the house until the exact material
 is confirmed:

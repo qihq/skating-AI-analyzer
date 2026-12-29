@@ -71,7 +71,7 @@ const gaps: Record<string, string> = {
 };
 const failureReasons: Record<string, string> = {
   truncated:"回答被截断", empty:"没有返回正文", schema:"正文格式不符", invalid_item:"条目格式不符",
-  invalid_reference:"依据无法对应", transport:"连接中断", provider_envelope:"未取得可读回执",
+  invalid_reference:"依据无法对应", transport:"连接中断", provider_http:"外评服务返回错误", provider_envelope:"未取得可读回执",
 };
 const modes: Mode[] = ["video", "still_images", "technical"];
 export const modeLabels = {video:"看视频",still_images:"看顺序图",technical:"解释测量"};
