@@ -129,10 +129,12 @@ The latest interface round gives the studio five primary tabs — 今日, 片库
 settings, data management, analysis service, appearance and home-screen options, and
 privacy, with advanced tools folded underneath. Preference and PIN screens share one
 light/dark stylesheet with 44 px touch targets and reduced-motion support. The studio also
-ships an optional sign-in screen; it stays hidden until a deployment enables server-side
-sessions on an HTTPS entrance, and no credentials ship in this repository. The jump
-storyboard adds preparation and exit frames next to the existing stages, and the service
-worker retires every known older app cache whenever the shell version changes.
+ships a sign-in screen; it stays hidden until a deployment enables server-side sessions.
+The household LAN trial now uses it: an HTTPS entrance keeps the `__Host-` Secure cookie,
+while plain LAN HTTP falls back to an HttpOnly same-site cookie. No credentials ship in this
+repository. The jump storyboard adds preparation and exit frames next to the existing
+stages, and the service worker retires every known older app cache whenever the shell
+version changes.
 
 When the grandparent saves a clip, the other open family views refresh their albums on
 returning to the foreground without interrupting playback, picking or saving. Old
