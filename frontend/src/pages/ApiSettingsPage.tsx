@@ -1,3 +1,4 @@
+import "./preferences.css";
 import axios from "axios";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -277,6 +278,9 @@ function isSlot(value: string): value is ProviderSlot {
 export default function ApiSettingsPage() {
   const { isParentMode, parentPin, enterParentMode } = useAppMode();
   const location = useLocation();
+  const [purpose, setPurpose] = useState("report");
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [providers, setProviders] = useState<ProviderPublic[]>([]);
   const [forms, setForms] = useState<Record<string, ProviderFormState>>({});
   const [draftOpen, setDraftOpen] = useState<Record<ProviderSlot, boolean>>({
@@ -308,6 +312,7 @@ export default function ApiSettingsPage() {
     }
 
     let cancelled = false;
+    setLoading(true);
     const load = async () => {
       try {
         const [data, voteConfig] = await Promise.all([fetchProviders(parentPin), fetchVisionVoteConfig(parentPin)]);
@@ -320,29 +325,21 @@ export default function ApiSettingsPage() {
         setError(null);
       } catch {
         if (!cancelled) {
-          setError("API 设置加载失败，请稍后再试。");
+          setError("API 设置加载失败，请检查连接后重试。");
         }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
 
     void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [isParentMode, parentPin]);
+    return () => { cancelled = true; };
+  }, [isParentMode, parentPin, retry]);
 
   useEffect(() => {
-    if (!isParentMode || !location.hash) {
-      return;
-    }
-
-    const target = document.getElementById(location.hash.slice(1));
-    if (!target) {
-      return;
-    }
-
-    window.setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
-  }, [isParentMode, location.hash, providers.length]);
+    const linked = SLOT_SECTIONS.find(item => location.hash === "#provider-section-" + item.slot);
+    if (linked) setPurpose(linked.slot);
+  }, [location.hash]);
 
   const providersBySlot = useMemo(() => {
     const grouped = {} as Record<ProviderSlot, ProviderPublic[]>;
@@ -355,20 +352,9 @@ export default function ApiSettingsPage() {
   const visionVoteProviders = providersBySlot.vision.filter((provider) => provider.api_key === "***");
   const primaryVoteProvider = visionVoteProviders.find((provider) => provider.id === visionVoteConfig.primary_provider_id) ?? null;
   const secondaryVoteProvider = visionVoteProviders.find((provider) => provider.id === visionVoteConfig.secondary_provider_id) ?? null;
-  const activeReportProvider = providersBySlot.report.find((provider) => provider.is_active) ?? null;
-
   const showNotice = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(null), 2600);
-  };
-
-  const scrollToProviderSection = (slot: ProviderSlot) => {
-    window.setTimeout(() => document.getElementById(`provider-section-${slot}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
-  };
-
-  const openReportDraft = () => {
-    setDraftOpen((current) => ({ ...current, report: true }));
-    scrollToProviderSection("report");
   };
 
   const refreshProviders = (nextProviders: ProviderPublic[]) => {
@@ -659,7 +645,7 @@ export default function ApiSettingsPage() {
               <span className="rounded-full bg-white px-3 py-1">模型 ID：{provider.model_id || "未填写"}</span>
               <span className="rounded-full bg-white px-3 py-1">API Key：{provider.api_key === "***" ? "已保存" : "未保存"}</span>
             </div>
-            <p className="mt-3 truncate text-sm text-slate-500">Base URL: {provider.base_url}</p>
+            {isExpanded && <p>服务地址：{provider.base_url}</p>}
             {result?.detail ? <p className="mt-2 text-sm leading-6 text-slate-500">{result.detail}</p> : null}
           </div>
 
@@ -677,7 +663,7 @@ export default function ApiSettingsPage() {
               disabled={testingKey === key || provider.api_key !== "***"}
               className="app-pill min-h-[44px] px-4 text-sm font-semibold"
             >
-              {testingKey === key ? "测试中..." : "测试"}
+              {testingKey === key ? "测试中…" : "测试连接"}
             </button>
             {!provider.is_active ? (
               <button
@@ -722,7 +708,7 @@ export default function ApiSettingsPage() {
             <label className="space-y-2">
               <span className="text-sm font-medium text-slate-700">API Key</span>
               <input
-                value={form.api_key}
+                type="password" autoComplete="off" value={form.api_key}
                 onChange={(event) => setFormField(key, "api_key", event.target.value)}
                 className="app-input"
                 placeholder={provider.api_key === "***" ? "已保存，可留空不改" : "请输入 API Key"}
@@ -806,7 +792,7 @@ export default function ApiSettingsPage() {
           <label className="space-y-2">
             <span className="text-sm font-medium text-slate-700">API Key</span>
             <input
-              value={form.api_key}
+              type="password" autoComplete="off" value={form.api_key}
               onChange={(event) => setFormField(key, "api_key", event.target.value)}
               className="app-input"
               placeholder="请输入 API Key"
@@ -847,42 +833,30 @@ export default function ApiSettingsPage() {
     );
   };
 
-  if (!isParentMode) {
-    return (
-      <section className="app-card mx-auto max-w-3xl p-8 text-center tablet:p-10">
-        <p className="text-xs font-semibold uppercase tracking-[0.32em] text-blue-500">API Settings</p>
-        <h1 className="mt-4 text-3xl font-semibold text-slate-900 tablet:text-4xl">API 设置</h1>
-        <p className="mt-4 text-base leading-8 text-slate-500">进入家长模式后，才可以配置文本模型和视觉模型实例。</p>
-        <button
-          type="button"
-          onClick={() => void enterParentMode()}
-          className="mt-8 min-h-[48px] rounded-full bg-blue-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-600"
-        >
-          进入家长模式
-        </button>
-      </section>
-    );
+  if (!isParentMode || !parentPin) {
+    return <div className="ice-settings">
+      <Link className="ice-back" to="/settings">返回设置</Link>
+      <h1>API 设置</h1>
+      <p>验证家长身份后，可管理模型和密钥。</p>
+      <button type="button" className="ice-save" onClick={()=>void enterParentMode()}>进入家长模式</button>
+    </div>;
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.32em] text-blue-500">API Settings</p>
-          <h1 className="mt-2 text-3xl font-semibold text-slate-900 tablet:text-4xl">模型实例管理</h1>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Link to="/debug" className="app-pill text-sm font-semibold">
-            调试日志
-          </Link>
-          <Link to="/settings" className="app-pill text-sm font-semibold">
-            返回家长设置
-          </Link>
-        </div>
-      </div>
-
-      {notice ? <div className="rounded-[24px] border border-blue-100 bg-blue-50 px-5 py-4 text-sm text-blue-700">{notice}</div> : null}
-      {error ? <div className="rounded-[24px] border border-rose-100 bg-rose-50 px-5 py-4 text-sm text-rose-600">{error}</div> : null}
+    <div className="ice-settings ice-api">
+      <Link className="ice-back" to="/settings">返回设置</Link>
+      <h1>API 设置</h1>
+      <label>模型用途
+        <select value={purpose} onChange={event=>setPurpose(event.target.value)}>
+          {SLOT_SECTIONS.map(item=><option key={item.slot} value={item.slot}>{item.title}</option>)}
+          <option value="vote">主视觉投票</option>
+        </select>
+      </label>
+      {loading && <p role="status">正在读取模型配置…</p>}
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{error}
+        {error.startsWith("API 设置加载失败") && <button onClick={()=>setRetry(n=>n+1)}>重试</button>}
+      </p>}
 
       {deleteCandidate ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 px-4" role="presentation">
@@ -896,7 +870,7 @@ export default function ApiSettingsPage() {
             <h2 id="delete-provider-title" className="mt-2 text-2xl font-semibold text-slate-900">删除模型实例？</h2>
             <p className="mt-3 text-sm leading-7 text-slate-600">
               确定删除 {providerLabel(deleteCandidate.provider)} / {deleteCandidate.model_id} 吗？此操作会移除已保存的连接配置。
-              如果它是当前 slot 的唯一激活供应商，后端会拒绝删除；请先添加或激活其他实例。
+              如果它是当前用途 的唯一激活供应商，后端会拒绝删除；请先添加或激活其他实例。
             </p>
             <div className="mt-6 flex flex-col-reverse gap-3 tablet:flex-row tablet:justify-end">
               <button
@@ -920,54 +894,12 @@ export default function ApiSettingsPage() {
         </div>
       ) : null}
 
-      <section className="app-card p-6 tablet:p-8">
-        <div className="flex flex-col gap-5 tablet:flex-row tablet:items-start tablet:justify-between">
-          <div className="max-w-4xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.28em] text-blue-500">Report Model</p>
-            <h2 className="mt-2 text-2xl font-semibold text-slate-900">
-              {activeReportProvider
-                ? `${providerLabel(activeReportProvider.provider)} / ${activeReportProvider.model_id}`
-                : "报告模型尚未配置"}
-            </h2>
-            <p className="mt-3 text-base leading-8 text-slate-500">
-              报告生成使用“文本报告”slot。这里按用途管理模型实例：文本报告、主视觉、Path A、Path B 和主视觉投票。
-            </p>
-          </div>
-          <div className="flex flex-col gap-3 rounded-[24px] border border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-600 tablet:min-w-[260px]">
-            <p className="font-semibold text-slate-900">当前报告设置</p>
-            <p>{activeReportProvider ? `供应商：${providerLabel(activeReportProvider.provider)}` : "供应商：未选择"}</p>
-            <p>{activeReportProvider ? `模型：${activeReportProvider.model_id || "未填写"}` : "模型：未填写"}</p>
-            <p>API Key：{activeReportProvider?.api_key === "***" ? "已保存" : "未保存"}</p>
-          </div>
-        </div>
-        <div className="mt-5 flex flex-wrap gap-3">
-          <a href="#provider-section-report" className="min-h-[44px] rounded-full bg-blue-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-600">
-            报告模型设置
-          </a>
-          <button
-            type="button"
-            onClick={openReportDraft}
-            className="app-pill text-sm font-semibold"
-          >
-            新增报告模型
-          </button>
-          <a href="#provider-section-vision" className="app-pill text-sm font-semibold">
-            主视觉设置
-          </a>
-          <a href="#provider-section-vision_path_a" className="app-pill text-sm font-semibold">
-            Path A 设置
-          </a>
-          <a href="#provider-section-vision_path_b" className="app-pill text-sm font-semibold">
-            Path B 设置
-          </a>
-        </div>
-      </section>
-
-      <div className="space-y-6">
+      {!loading && !error?.startsWith("API 设置加载失败") && <>
+      <div>
         {SLOT_SECTIONS.map((section) => {
           const sectionProviders = providersBySlot[section.slot];
           return (
-            <section id={`provider-section-${section.slot}`} key={section.slot} className="app-card scroll-mt-24 p-6 tablet:p-8">
+            <section hidden={purpose !== section.slot} id={`provider-section-${section.slot}`} key={section.slot} className="app-card scroll-mt-24 p-6 tablet:p-8">
               <div className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:justify-between">
                 <div className="max-w-4xl">
                   <p className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">{section.eyebrow}</p>
@@ -997,13 +929,13 @@ export default function ApiSettingsPage() {
         })}
       </div>
 
-      <section className="app-card p-6 tablet:p-8">
+      <section hidden={purpose !== "vote"} className="app-card p-6 tablet:p-8">
         <div className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">Primary Vision Voting</p>
             <h2 className="mt-2 text-2xl font-semibold text-slate-900">主视觉投票</h2>
             <p className="mt-3 max-w-4xl text-sm leading-7 text-slate-500">
-              这里只从“主视觉”slot 里选择两个已保存 API Key 的模型实例，用于主视觉分析内部投票。Path A 和 Path B 仍按各自 slot 选择当前激活模型。
+              选择两个已保存密钥的主视觉模型参与投票。
             </p>
           </div>
           <button
@@ -1078,10 +1010,11 @@ export default function ApiSettingsPage() {
 
         {!visionVoteProviders.length ? (
           <div className="mt-5 rounded-[22px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
-            请先在“主视觉”slot 中保存至少一个带 API Key 的模型实例。
+            请先在“主视觉” 中保存至少一个带 API Key 的模型实例。
           </div>
         ) : null}
       </section>
+      </>}
     </div>
   );
 }

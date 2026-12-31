@@ -60,14 +60,16 @@ export function Today({a}:{a:Archive}){
   const target='/analysis/'+id+(draft?'?'+new URLSearchParams(frame?{clip:draft.clip,revision:draft.revision,frame:String(frame.frame)}:{coach:draft.receipt}):'');
   return <><div className="line-pair today-title"><div><h1>今日训练</h1><small>{new Date().toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',month:'long',day:'numeric',weekday:'long'})}</small></div><Add/></div>
     <Loading a={a}/>{!a.loading&&!a.error&&(latest?<div className="today-grid">
-      <div>{playable(latest)?<Cover row={latest} to={'/analysis/'+id} title="回看动作"/>:<Recent a={a} rows={[latest]}/>}
+      <div className="today-main">
         <Link className="today-focus" to={target}><span><Target size={18}/>{when} · {label}</span>
           <h2>{valid?.focus?.text||draft?.priority||draft?.text||caption(latest,a.sessions)}<ChevronRight size={20}/></h2>
-          {draft?.observed&&<p>{draft.observed}</p>}
-          <small>{day?'课次 '+day:'上传于 '+date(latest.created_at)} · {draft?'查看来源':'进入复盘'}</small></Link></div>
+
+          <small>{day?'课次 '+day:'上传于 '+date(latest.created_at)} · {draft?'查看来源':"进入复盘"}</small></Link>
+        {playable(latest)?<Cover row={latest} to={'/analysis/'+id} title="回看动作"/>:<small>{status(latest)}</small>}
+      </div>
       <div>{valid&&!history&&<button onClick={a.refresh}>重新读取</button>}
-        <div className="line-pair"><h2>其他练习</h2><Link to="/sessions">全部课次 <ChevronRight size={15}/></Link></div>
-        {a.rows.length>1?<Recent a={a} rows={a.rows.filter(r=>r.id!==id).slice(0,3)}/>:<p>还没有更早的视频。</p>}</div>
+        <div className="line-pair"><h2>最近练习</h2><Link to="/sessions">全部课次 <ChevronRight size={15}/></Link></div>
+        {a.rows.length>1?<Recent a={a} rows={a.rows.filter(r=>r.id!==id).slice(0,2)}/>:<p>还没有更早的视频。</p>}</div>
     </div>:<p className="state">添加第一段训练视频，留住这次上冰的画面。</p>)}</>;
 }
 
@@ -100,7 +102,7 @@ export function Progress({a}:{a:Archive}){
   const selected=[first?rows.find(r=>r.id===first):earlier??rows[1],second?rows.find(r=>r.id===second):recent??rows[0]];
   const [before,now]=selected;
   return <div className="progress-page"><h1>成长记录</h1><Loading a={a}/>
-    {before&&now?<><h2>两次练习，放在一起看</h2><div className="pair-grid">
+    {before&&now?<><h2>对比两次练习</h2><div className="pair-grid">
       {[before,now].map((r,i)=><div key={i}><Cover row={r} to={'/analysis/'+r.id} title={courseDay(r,a.sessions)??'回看原片'}/>
         <select aria-label={i?'第二段原片':'第一段原片'} value={r.id} onChange={e=>{(i?setSecond:setFirst)(e.target.value)}}>
           {rows.map(x=><option key={x.id} value={x.id}>{courseDay(x,a.sessions)??date(x.created_at,true)} · {caption(x,a.sessions)}</option>)}
@@ -108,5 +110,9 @@ export function Progress({a}:{a:Archive}){
     </div>
     {before.id===now.id?<p>请选择不同的两段视频。</p>:<GrowthPair key={JSON.stringify([before.id,now.id])} a={a} before={before} now={now}/>}</>:
       !a.loading&&<p>有两段可回放的视频后，就能放在一起看。</p>}
-    <More a={a}/><h2>练习足迹</h2><Recent a={a} rows={a.rows.slice(0,3)}/><RecordLinks group="growth"/></div>;
+    <More a={a}/>
+    {!!a.rows.length&&<details className="record-menu"><summary>练习足迹</summary>
+      <Recent a={a} rows={a.rows.slice(0,3)}/><Link className="secondary" to="/library">查看片库</Link>
+    </details>}
+    <RecordLinks/></div>;
 }

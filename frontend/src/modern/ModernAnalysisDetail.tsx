@@ -63,17 +63,16 @@ export default function ModernAnalysisDetail({ initialView }: { initialView?: An
     <div className="modern-space modern-analysis-detail">
       <IslandPageHeader
         title="分析详情"
-        description="结论、关键时刻、身体姿态和追问都集中在同一次复盘里。"
-        action={<Link className="island-button island-button--secondary" to="/review">返回冰场小屋</Link>}
+        action={<Link className="island-button island-button--secondary" to="/review">返回复盘</Link>}
       />
       {id ? <SegmentRevisionChooser id={id}/> : null}
       {params.has("aux") && id ? <SegmentRevisionReplay key={`${id}:${params.get("aux")}`} id={id} revision={Number(params.get("aux"))}/> : <>
       <SectionNav label="分析详情分区" items={sectionItems} activeId={view} />
       {experience ? (
         <section className="modern-analysis-detail__experience" data-testid="analysis-experience-contract" aria-label="分析复盘状态">
-          <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-xs font-semibold text-slate-600">{experience.authority === "v2" ? "Current review" : "Legacy history"}</span>
-          {experience.diagnosticOnly && proposalEvents.length ? <div className="modern-analysis-detail__events" aria-label="动作事件概览">
-            <p>这里的事件只用于家长复核</p>
+          <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-xs font-semibold text-slate-600">{experience.authority === "v2" ? "当前复盘" : "历史记录"}</span>
+          {experience.diagnosticOnly && proposalEvents.length ? <details className="modern-analysis-detail__events ice-summary" aria-label="动作事件概览">
+            <summary>待家长核对的动作（{proposalEvents.length}）</summary>
             <div role="listbox" aria-label="动作事件选择">
               {proposalEvents.map((event, index) => <button type="button" role="option" aria-label={`Event ${index + 1} · ${actionEventLabel(event)}`} aria-selected={event.eventId === selected.eventId} key={event.eventId} onClick={() => { const next = new URLSearchParams(params); next.set("event", event.eventId); setParams(next); }}>
                 事件 {index + 1} · {actionEventLabel(event)} · {event.startPts?.toFixed(2) ?? "?"}–{event.endPts?.toFixed(2) ?? "?"} 秒
@@ -81,7 +80,7 @@ export default function ModernAnalysisDetail({ initialView }: { initialView?: An
             </div>
             {selected.event ? <p data-testid="selected-proposal">当前事件 {selected.event.eventId}：{actionEventLabel(selected.event)} · {selected.event.observability}</p> : null}
             {selected.event ? <Link to={proposalDeepLink(experience.analysisId, selected.event.eventId)}>复制事件链接</Link> : null}
-          </div> : null}
+          </details> : null}
         </section>
       ) : null}
       <div className="modern-analysis-detail__content">

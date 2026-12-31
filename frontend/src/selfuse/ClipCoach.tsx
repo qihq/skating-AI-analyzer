@@ -10,13 +10,17 @@ type Check = {status: "unchecked" | "matches" | "partial" | "disputed"; note: st
 type Receipt = {status: string; fingerprint: string; provider?: string; model?: string; technical?: Preview["technical"]; review?: {observability: string; limitations: string;
   raw_reply?: string;
   result_status?: string; invalid_references?: number; invalid_items?: number;
-  observations: {image?: number; measurement_id?: string; start?: number | null; end?: number | null;
+  observations: {image?: number; segment?: number | null; measurement_id?: string; start?: number | null; end?: number | null;
     first_frame?: string; last_frame?: string; opening?: string; closing?: string;
     observation?: string; interpretation?: string; suggestion: string}[]}};
 type TechnicalFrame = {index: number; evidence_id: string; measurement_id: string; image: number | null; image_reason: string | null;
   stream: number; pts: number; time_base: string; time: number; clip_time: number;
   binding: {state: string}; coordinates: {width: number; height: number};
   measurement: {value: number; unit: string; side: string; joints: {id: number; x: number; y: number; visibility: number}[]}};
+type VideoAsset = {time: number; end: number; duration: number; rate?: number; segment?: number; sha: string; url: string;
+  crop: [number,number,number,number]; targets?: {evidence_id: string; target: Target; clip_time: number}[]};
+type Coverage = {segment: number; time: number; end: number; status: "confirmed" | "target_unconfirmed";
+  range: [number, number] | null; video_missing?: string; picture_missing?: string; pictures?: string[]};
 type Preview = {status: string; fingerprint: string; range: [number, number]; recipient: string; model: string; image_selection?: "manual" | null;
   lesson_model?: string | null;
   request_fen: number | null; budget_fen: number | null; reserved_fen: number | null; used_calls: number; remaining_calls: number | null; saved: Receipt | null;
@@ -24,12 +28,13 @@ type Preview = {status: string; fingerprint: string; range: [number, number]; re
   day?: string | null; retry_available?: boolean;
   history?: {status: string; fingerprint: string; diagnostic?: {reason: string; http_status?: number} | null}[];
   technical: {frames: TechnicalFrame[]; gaps: {evidence_id: string; reason: string}[]; unavailable: string[]} | null;
-  video: {time: number; end: number; duration: number; rate?: number; sha: string; url: string; crop: [number,number,number,number]; targets?: {evidence_id: string; target: Target; clip_time: number}[]} | null;
+  video: VideoAsset | null; videos?: VideoAsset[]; coverage?: Coverage[];
   pictures: Picture[]};
 
 type PictureAsset = {sha: string; url: string | null};
 type SequenceAsset = PictureAsset & {moments: {index: number; evidence_id: string; time: number; target_status?: string}[]};
 type OriginalAsset = PictureAsset & {index: number; evidence_id?: string; time: number | null; clip_time?: number;
+  segment?: number;
   points?: {source:string; columns:string; values:(string|number)[][]};
   same_frame?: TechnicalFrame["measurement"] & {definition: string; coordinates: string};
   pts?: number; time_base?: string; crop?: number[]; image_size?: [number, number]; target?: Target | null; target_status?: string};
@@ -59,6 +64,7 @@ const labels: Record<string, string> = {
   no_technical_evidence: "技术依据不足：需要在同一原帧核对滑手和一侧肩髋。静音短片不受影响。",
   needs_coach_crop: "当前滑手和动作还没有送审圈定。",
   no_video_clock: "短片无法安全对应原片时间。可以单独看顺序图。",
+  no_segment_video: "这一段动作暂时没有能安全使用的连续短片。可回原片，或查看已确认的顺序图。",
   pending_provider_setup: "未配置获准的外部模型凭据和费用上限。只可本地预览，不会发送。",
   budget_exhausted: "外评额度已用尽，原片复盘仍可使用。",
   failed: "外部请求未取得可用报告，可能已计费。不会自动重发。",
@@ -76,7 +82,11 @@ const failureReasons: Record<string, string> = {
 const modes: Mode[] = ["video", "still_images", "technical"];
 export const modeLabels = {video:"看视频",still_images:"看顺序图",technical:"解释测量"};
 type Observation = NonNullable<Receipt["review"]>["observations"][number];
-export type SavedReport = Pick<Preview, "range" | "video" | "pictures" | "technical" | "checks" | "saved">;
+export type SavedReport = Pick<Preview, "range" | "video" | "videos" | "pictures" | "technical" | "checks" | "saved">;
+
+export function coachVideos(report?: Pick<Preview, "video" | "videos">) {
+  return report?.videos?.length ? report.videos : report?.video ? [report.video] : [];
+}
 
 export function checkedObservation(check?: Check) {
   return check?.status === "partial" || (check?.status === "matches" && check.unconfirmed !== undefined);
@@ -93,13 +103,14 @@ export function ReviewCheck({check}: {check?: Check}) {
 }
 
 export function sourceLinks(report: SavedReport, item: Observation): {time: number | null; index: number | null; label: string}[] {
-  const video = report.video;
+  const videos = coachVideos(report);
+  const video = item.segment == null ? videos.find(v=>v.segment == null) : videos.find(v=>v.segment === item.segment);
   if (video) {
     if (item.start != null && item.end != null) {
       const time = Number((video.time + item.start*(video.rate ?? 1)).toFixed(6));
       return [{time,index:null,label:`回看模型引用 · 原片 ${time.toFixed(3)} 秒`}];
     }
-    return [{time:video.time,index:report.range[0],label:'从选段开头核对 · 模型秒数未确认'}];
+    return [{time:video.time,index:video.segment == null ? report.range[0] : null,label:'从短片开头核对 · 模型秒数未确认'}];
   }
   const measurement = (report.saved?.technical ?? report.technical)?.frames.find(f=>f.measurement_id===item.measurement_id);
   if (measurement) return [{time:measurement.time,index:measurement.index,label:`回看模型引用 ${measurement.evidence_id} · 原片 ${measurement.time.toFixed(3)} 秒`}];
@@ -117,7 +128,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
   const [previews, setPreviews] = useState<Partial<Record<Mode, Preview>>>({});
   const [mode, setMode] = useState<Mode>("video");
   const [secret, setSecret] = useState("");
-  const [played, setPlayed] = useState<string | null>(null);
+  const [played, setPlayed] = useState<string[]>([]);
   const [approved, setApproved] = useState(false);
   const [pair, setPair] = useState(false);
   const [retry, setRetry] = useState(false);
@@ -134,6 +145,9 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
   const [editingCheck, setEditingCheck] = useState<{path: Mode; index: number; draft: Check} | null>(null);
   const outbound = useRef<HTMLVideoElement>(null);
   const preview = previews[mode];
+  const videos = coachVideos(preview);
+  const needsPlayback = videos.some(v=>!played.includes(v.url));
+  const segmented = videos.some(v=>v.segment != null);
   const {parentPin, enterParentMode} = useAppMode();
   const images = previews.still_images;
   const sendSequence = Boolean(sequenceImage && !readOnly) || includeSequence;
@@ -163,7 +177,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
     const controller = new AbortController();
     for (const path of modes) {
       void apiClient.get<Preview>(endpoint, {params:{revision,mode:path,include_sequence:path === "still_images" && sendSequence,
-        refresh_evidence:path === "video" ? slowVideo : path === "still_images" && refreshEvidence}, signal:controller.signal})
+        refresh_evidence:path === "video" ? slowVideo : path === "still_images" && refreshEvidence}, signal:controller.signal, timeout:1195000})
         .then(({data})=>{if (!controller.signal.aborted) {
           setPreviews(before=>({...before,[path]:data}));setPreviewErrors(before=>({...before,[path]:undefined}));
         }})
@@ -173,7 +187,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
   }, [opened, endpoint, revision, refresh, sequenceImage, sendSequence, refreshEvidence, slowVideo]);
   const submitting = useRef(false);
   const send = async () => {
-    if (submitting.current || !preview || !approved || !secret || busy || (preview.video && played !== preview.video.sha)
+    if (submitting.current || !preview || !approved || !secret || busy || needsPlayback
         || (retry ? !preview.retry_available : preview.status !== "ready" && !combines)) return;
     if (combines && !parentPin) {void enterParentMode();return;}
     submitting.current=true;setBusy(true);setError("");setApproved(false);setSecret("");setRetry(false);
@@ -187,7 +201,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
       if (!combines) setPreviews(before=>({...before,[mode]:{...preview,status:data.status,saved:data,retry_available:false}}));
       else if (data.status === 'failed') setError('这次没有生成练法。可以重新评价，已经收到的观察会直接复用。');
       setRefresh(n=>n+1);
-    } catch (e) {setError(describeRequestError(e));setPreviews({});setPlayed(null);setRefresh(n=>n+1);}
+    } catch (e) {setError(describeRequestError(e));setPreviews({});setPlayed([]);setRefresh(n=>n+1);}
     finally {window.clearInterval(poll);submitting.current=false;setBusy(false);setPair(false);onHistoryChange?.();}
   };
   const saveFrames = async () => {
@@ -200,7 +214,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
     finally {setBusy(false);}
   };
   return <section id="coach-review" aria-label="AI 评价" style={{borderBlock:"1px solid var(--app-border, #cbd5e1)",paddingBlock:12}}>
-    <button className="app-button" disabled={busy} onClick={()=>{setOpened(!opened);setApproved(false);setSecret("");setPlayed(null);setPreviews({});setError("");setEditingCheck(null);setRetry(false);setRefreshEvidence(false);}}>
+    <button className="app-button" disabled={busy} onClick={()=>{setOpened(!opened);setApproved(false);setSecret("");setPlayed([]);setPreviews({});setError("");setEditingCheck(null);setRetry(false);setRefreshEvidence(false);}}>
       {opened ? "关闭评价" : "AI 评价：预览或查看"}
     </button>
     {opened && <>
@@ -214,15 +228,25 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
         </div>)}
       </section>}
       <label>送审素材 <select className="app-select" value={mode} disabled={busy} onChange={e=>{
-        setError("");setApproved(false);setPlayed(null);setSecret("");setRetry(false);setMode(e.target.value as Mode);
+        setError("");setApproved(false);setPlayed([]);setSecret("");setRetry(false);setMode(e.target.value as Mode);
       }}>{modes.map(path=><option key={path} value={path}>{modeLabels[path]}</option>)}</select></label>
       {(error || previewErrors[mode]) && <p role="alert">{error || previewErrors[mode]}</p>}
       {readOnly && <p>历史修订 · 保留当时的素材和评价</p>}
       {!readOnly && mode !== "technical" && !(previews.still_images?.saved || previews.video?.saved) && <button className="app-button" disabled={busy} onClick={()=>onCrop(activeCheckpoint?.index)}>{hasCrop ? "重圈送审画面" : "圈定送审画面"}</button>}
       {!preview && !error && !previewErrors[mode] && <p role="status">正在读取本地预览…</p>}
       {preview && <>
-        <p>{preview.saved?.provider ?? preview.recipient} · {preview.saved?.model ?? preview.model} · {modeLabels[mode]} · {preview.video ? "静音短片" : `${preview.pictures.length} 张送审图`}</p>
+        <p>{preview.saved?.provider ?? preview.recipient} · {preview.saved?.model ?? preview.model} · {modeLabels[mode]} · {videos.length ? `${videos.length} 段静音短片` : `${preview.pictures.length} 张送审图`}</p>
         <p>动作范围：第 {preview.range[0]+1}–{preview.range[1]+1} 帧。旁人仍可能可见。</p>
+        {!!preview.coverage?.length && <section aria-label="动作分段与缺口">
+          <strong>分段看原片</strong>
+          <p>看得清的片段分开分析。中间认不出是谁的时刻留空。</p>
+          <ul>{preview.coverage.map(part=><li key={part.segment}>
+            <button type="button" className="app-button" onClick={()=>onEvidence(null,part.time)}>
+              原片 {part.time.toFixed(3)}–{part.end.toFixed(3)} 秒</button>{" "}
+            {part.status === "target_unconfirmed" ? "未确认滑手" : part.video_missing ?? part.picture_missing ??
+              (part.pictures ? (part.pictures.join("、") || "没有可用的送审原画") : "已确认滑手")}
+          </li>)}</ul>
+        </section>}
         {mode === "still_images" && <>
           {preview.saved && <p>已送审的原帧 · 保留当时图片</p>}
           {!readOnly && !refreshEvidence && preview.saved?.status === "saved" && <button type="button" className="app-button" disabled={busy} onClick={()=>{
@@ -250,13 +274,15 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
           </div>}
           {preview.image_selection === "manual" && <p>人工挑选 · 按原片时间排列</p>}
         </>}
-        {preview.video && <>
-          <figure style={{margin:0,width:"min(100%, 480px)"}}>
-            <video ref={outbound} key={preview.video.sha} data-testid="coach-outbound-video" aria-label="实际待发送短片" src={preview.video.url} controls playsInline
-              preload="metadata" onEnded={()=>setPlayed(preview.video!.sha)} onError={()=>{setPlayed(null);setApproved(false);}}
+        {videos.map(video=><figure key={video.url} style={{margin:0,width:"min(100%, 480px)"}}>
+            <video ref={segmented ? undefined : outbound} data-testid="coach-outbound-video" aria-label="实际待发送短片" src={video.url} controls playsInline
+              preload="metadata" onEnded={()=>setPlayed(ids=>[...new Set([...ids,video.url])])}
+              onError={()=>{setPlayed(ids=>ids.filter(id=>id!==video.url));setApproved(false);}}
               style={{display:"block",width:"100%",maxHeight:420,background:"black"}} />
-            <figcaption>原片 {preview.video.time.toFixed(3)}–{preview.video.end.toFixed(3)} 秒 · {preview.video.rate === .5 ? "半速原帧" : "原速"} · 无音轨 · 预览即送审素材</figcaption>
-          </figure>
+            <figcaption>原片 {video.time.toFixed(3)}–{video.end.toFixed(3)} 秒 · {video.rate === .5 ? "半速原帧" : "原速"} · 无音轨 · 预览即送审素材</figcaption>
+            {segmented && <button type="button" className="app-button" onClick={()=>onEvidence(null,video.time)}>回到这段原片</button>}
+          </figure>)}
+        {preview.video && !segmented && <>
           {preview.video.targets && <details><summary>{preview.video.targets.length} 处同帧目标定位</summary>
             <ul>{preview.video.targets.map(({evidence_id, clip_time, target})=><li key={evidence_id}>
               {evidence_id} · 片内 {clip_time.toFixed(3)} 秒 · {targetMethod(target)} · {target.box.join("、")}
@@ -331,7 +357,7 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
           : preview.accounting ? <p>使用 OpenCode Go 订阅次数；此处不显示人民币金额。</p> : null}
         {mode === "video" && !readOnly && preview.video && (slowVideo || preview.status === "saved" || preview.status === "failed") &&
           <button className="app-button" disabled={busy} onClick={()=>{
-            setPreviews(p=>({...p,video:undefined}));setPlayed(null);setApproved(false);setSlowVideo(!slowVideo);
+            setPreviews(p=>({...p,video:undefined}));setPlayed([]);setApproved(false);setSlowVideo(!slowVideo);
           }}>{slowVideo ? "回到原速视频" : "准备半速视频复评"}</button>}
         {!!preview.history?.length && <details><summary>发送记录（{preview.history.length} 次）</summary>
           <ol>{preview.history.map(item=><li key={item.fingerprint}>{item.status === "saved" ? "报告已保存" : item.status === "claimed" ? "已登记，结果未明"
@@ -350,13 +376,13 @@ export function ClipCoach({endpoint, revision, hasCrop, checkpoints, currentFram
             {pair && companion.pictures.map((p,i)=><figure key={p.sha} style={{margin:0,overflowWrap:'anywhere'}}><img src={p.url ?? undefined} alt={`待发图 ${i+1}`} style={{maxWidth:'100%'}}/>{'same_frame' in p && p.same_frame && <figcaption>{JSON.stringify(p.same_frame)}</figcaption>}{'points' in p && p.points && <details><summary>{p.evidence_id} · {p.points.values.length} 个估计点</summary>{p.points.columns}：{JSON.stringify(p.points.values)}</details>}</figure>)}</>}
           {imageLesson && <><label><input type="checkbox" disabled={busy} checked={pair} onChange={e=>{setPair(e.target.checked);setApproved(false);}}/>只用已确认的原画生成练法</label>
             {pair && <p>本次只发送上方顺序图和随图数据。如需复看，会再用同一批图片一次。最多使用 {preview.saved?.status === 'saved' ? 2 : 3} 次订阅次数。</p>}</>}
-          <label><input type="checkbox" disabled={busy || (!!preview.video && played !== preview.video.sha)} checked={approved} onChange={e=>setApproved(e.target.checked)}/>{pair && companion ? '我已核对短片、图片和随图数据，同意上述接收方、用途和订阅用量。' : mode === "video"
+          <label><input type="checkbox" disabled={busy || needsPlayback} checked={approved} onChange={e=>setApproved(e.target.checked)}/>{pair && companion ? '我已核对短片、图片和随图数据，同意上述接收方、用途和订阅用量。' : mode === "video"
             ? " 我已核对实际短片：滑手全身和脚下冰面在画内。我有权发送所有可见画面给上列接收方，并同意费用。"
             : mode === "technical" || preview.pictures.some(p=>"same_frame" in p) ? " 我核对了每张图、技术数据和缺项，有权发送给上列接收方，并同意费用。"
               : " 我核对了每张图的目标；我有权发送这些画面给上列接收方，并同意费用。"}</label>
           <label>家长外发口令 <input type="password" autoComplete="off" value={secret} disabled={busy} onChange={e=>setSecret(e.target.value)} /></label>
           {pair && !parentPin ? <button className="app-button" onClick={()=>void enterParentMode()}>验证家长 PIN</button> :
-            <button className="app-button" disabled={!approved || !secret || busy || (!!preview.video && played !== preview.video.sha) ||
+            <button className="app-button" disabled={!approved || !secret || busy || needsPlayback ||
               (preview.status !== 'ready' && !pair && !retry)} onClick={()=>void send()}>{busy ? "正在评价…" : retry ? "确认并重试评价" :
                 pair && preview.status !== 'ready' ? "确认并重新评价" : "确认并发送评价"}</button>}
         </div>}

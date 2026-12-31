@@ -367,3 +367,116 @@
   .modern-island-shell *, .modern-island-shell *::before, .modern-island-shell *::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
   .ice-submit-button--success { animation:none; }
 }
+
+/* 训练、复盘和家庭设置共享的界面。 */
+.modern-island-shell[data-island-period] {
+  --island-bg:#f3f7fb;
+  --island-surface:#fff;
+  --island-surface-strong:#fff;
+  --island-chrome-surface:#fff;
+  --island-chrome-text:#122338;
+  --island-chrome-muted:#506378;
+  --island-border:#dbe4ee;
+  --island-teal:#075ebc;
+  --island-teal-dark:#075ebc;
+  --island-shadow:none;
+  --studio-selected:#e5f1ff;
+  --studio-inverse:#fff;
+  background:var(--island-bg);
+  color:var(--island-chrome-text);
+}
+.modern-island-shell[data-island-period="morning"] {--island-bg:#edf7fc}
+.modern-island-shell[data-island-period="sunset"] {--island-bg:#eef0fa}
+.modern-island-shell[data-island-period="night"] {
+  --island-bg:#101820;
+  --island-chrome-surface:#192634;
+  --island-chrome-text:#f1f6ff;
+  --island-chrome-muted:#b6c7da;
+  --island-border:#384d62;
+  --island-teal:#92c9ff;
+  --island-teal-dark:#92c9ff;
+  --studio-selected:#213f60;
+  --studio-inverse:#102439;
+}
+.modern-island-shell::before,.modern-island-shell .island-scene,
+.modern-island-shell .today-island__rink,.modern-island-shell .today-island__snow {display:none}
+.modern-island-shell :is(.island-dock,.island-rail,.island-topbar) {
+  background:var(--island-chrome-surface);color:var(--island-chrome-text);
+  border-color:var(--island-border);border-width:1px;border-radius:0;box-shadow:none;backdrop-filter:none;
+}
+.modern-island-shell :is(.island-brand strong,.island-topbar__identity strong,.island-page-header h1) {
+  color:var(--island-chrome-text);text-shadow:none;
+}
+.modern-island-shell :is(.island-dock__item,.island-rail__item,.island-brand small,.island-topbar__identity small) {
+  color:var(--island-chrome-muted);border-radius:8px;
+}
+.modern-island-shell .island-dock__item {font-size:13px}
+.modern-island-shell :is(.island-dock__item,.island-rail__item).is-active,
+.modern-island-shell .island-section-nav a.is-active {
+  background:var(--studio-selected);color:var(--island-teal);box-shadow:none;transform:none;
+}
+.modern-island-shell :is(.island-dock__item,.island-rail__item) :is(.island-rail__icon,.island-dock__icon) {
+  color:inherit;background:none;box-shadow:none;transform:none;border:0;
+}
+.modern-island-shell .island-dock__item.is-active::after {background:var(--island-teal);border-radius:2px}
+.modern-island-shell .island-page-header h1 {font-size:clamp(24px,3vw,32px);font-weight:700;line-height:1.3}
+.modern-island-shell .island-page-header {gap:16px;flex-wrap:wrap}
+.modern-island-shell :is(.modern-space,.modern-island-content,.modern-island-shell__body,.modern-legacy-surface) {min-width:0;overflow-wrap:anywhere}
+.modern-island-shell .island-section-nav {display:flex;flex-wrap:wrap;gap:8px;padding:0;background:none;box-shadow:none;border:0}
+.modern-island-shell .island-section-nav a,.ice-tools-back {
+  display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:8px;
+  color:var(--island-chrome-text);background:var(--island-chrome-surface);box-shadow:none;
+}
+.modern-island-shell .ice-summary {
+  padding:12px 16px;background:var(--island-chrome-surface);border-radius:12px;color:var(--island-chrome-text);
+}
+.ice-summary summary {min-height:44px;align-content:center;cursor:pointer;font-weight:650}
+.ice-summary[open] summary {margin-bottom:12px}
+.today-island .today-island__layout {gap:20px;align-items:start}
+.today-island .island-card {
+  border:0;border-radius:12px;background:var(--island-chrome-surface);box-shadow:none;
+  padding:clamp(20px,3vw,32px);
+}
+.today-island .today-island__hero {min-height:0}
+.today-island .today-island__hero-copy {max-width:100%}
+.today-island .today-island__hero-copy h2:not(.island-title) {
+  color:var(--island-chrome-text);font-size:clamp(22px,3vw,32px);font-weight:700;line-height:1.45;
+  margin-top:12px;overflow-wrap:anywhere;
+}
+.today-island .island-title span {
+  clip-path:none;background:none;color:var(--island-teal);font-size:16px;padding:0;
+  text-shadow:none;box-shadow:none;
+}
+.today-island :is(.today-island__latest h3,.today-island__stats strong) {color:var(--island-chrome-text)}
+.today-island :is(.today-island__latest p,.today-island__stats span) {color:var(--island-chrome-muted);font-size:16px;line-height:1.6}
+.today-island .today-island__latest-actions a {color:var(--island-teal);min-height:44px;background:none}
+.today-island .island-cta {
+  border:0;border-radius:8px;background:var(--island-teal);color:var(--studio-inverse);
+  box-shadow:none;font-weight:650;min-height:48px;
+}
+.today-island .today-island__stats .island-card {min-height:88px;padding:8px;background:var(--island-bg)}
+.today-island .today-island__stats span {font-size:14px}
+.modern-island-shell :is(a,button,input,select,summary):focus-visible {outline:3px solid var(--island-teal);outline-offset:2px}
+@media(min-width:768px) {
+  .today-island .today-island__layout {grid-template-columns:minmax(0,1.4fr) minmax(276px,1fr)}
+  .today-island .today-island__latest {grid-area:1/2}
+  .today-island .ice-summary {grid-column:1/-1}
+  .today-island .today-island__stats {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:767px) {
+  .today-island .today-island__layout {grid-template-columns:minmax(0,1fr)}
+  .today-island .today-island__latest {grid-column:1;grid-row:2}
+  .today-island .ice-summary {grid-row:3}
+  .modern-island-shell .island-topbar {flex-wrap:wrap;gap:8px}
+  .modern-island-shell .island-topbar__actions {max-width:100%;flex-wrap:wrap}
+  .modern-island-shell .modern-legacy-surface :is(input,select,textarea,img,video) {max-width:100%}
+}
+@media(hover:hover) {
+  .modern-island-shell :is(.island-rail__item,.island-dock__item,.island-section-nav a):hover {
+    background:var(--studio-selected);color:var(--island-teal);
+  }
+  .today-island .island-cta:hover {text-decoration:underline}
+}
+@media(prefers-reduced-motion:reduce) {
+  .modern-island-shell * {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

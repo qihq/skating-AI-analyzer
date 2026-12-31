@@ -1,11 +1,10 @@
 import axios from "axios";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
 import {
   ApiConnectionTestResponse,
   BackupFile,
-  changePin,
   createBackup,
   fetchBackups,
   fetchPersonTrackerRuntimeStatus,
@@ -23,13 +22,52 @@ import {
   updateSkater,
 } from "../api/client";
 import { useAppMode } from "../components/AppModeContext";
-import AdvancedToolsLinks from "../components/AdvancedToolsLinks";
-import PinInput from "../components/PinInput";
+import "./preferences.css";
 import { getAnalysisErrorMessage } from "../constants/analysisErrors";
 import { parseApiDate } from "../utils/datetime";
 import SubmitButton from "../modern/SubmitButton";
 
-type PinLengthOption = 4 | 5 | 6;
+const groups = [
+  ["/settings?section=profiles", "家庭档案", "昵称、头像和出生年份"],
+  ["/parent/setup", "家长 PIN", ""],
+  ["/settings/api", "API 设置", "服务商、模型、密钥与连接测试"],
+  ["/settings?section=data", "数据管理", "备份、恢复与存储空间"],
+  ["/settings?section=runtime", "分析服务", "姿态识别、人物追踪与连接状态"],
+] as const;
+
+export default function SettingsPage({device, onProfileSaved}: {device?: ReactNode; onProfileSaved?:()=>void}) {
+  const [params] = useSearchParams();
+  const {hasPin, isParentMode, switchToChildMode} = useAppMode();
+  const section = params.get("section");
+  if (section === "profiles" || section === "data" || section === "runtime") {
+    return <div className="ice-settings">
+      <Link className="ice-back" to="/settings" replace>返回设置</Link>
+      <SettingsDetail key={section} section={section} onProfileSaved={onProfileSaved}/>
+    </div>;
+  }
+  return <div className="ice-settings">
+    <header><h1>设置</h1>
+      {isParentMode && <button type="button" onClick={switchToChildMode}>锁定家长权限</button>}
+    </header>
+    <nav aria-label="家庭设置" className="ice-links">
+      {groups.map(([to,title,description]) =>
+        <Link key={to} to={to} state={{fromSettings:true}}>
+          <span><strong>{title}</strong><small>{description || (hasPin === null ? "查看安全设置" : hasPin ? "修改家长 PIN" : "首次设置家长 PIN")}</small></span>
+        </Link>)}
+      {device === undefined && <Link to="/me?view=appearance">外观与主题</Link>}
+    </nav>
+    {device}
+    <details><summary>高级工具</summary>
+      <nav className="ice-links" aria-label="高级工具">
+        <Link to="/debug">诊断调试</Link>
+        <Link to="/golden">关键帧标注</Link>
+        <Link to="/me/advanced?tool=shadow">运行状态</Link>
+        <Link to="/me/advanced?tool=observations">候选观察</Link>
+        {device === undefined && <Link to="/me?view=about">关于 IceBuddy</Link>}
+      </nav>
+    </details>
+  </div>;
+}
 
 function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024) {
@@ -55,8 +93,9 @@ function formatDate(dateString: string) {
   }).format(parseApiDate(dateString));
 }
 
-export default function SettingsPage() {
-  const { isParentMode, enterParentMode, pinLength, refreshPinState } = useAppMode();
+function SettingsDetail({section, onProfileSaved}: {onProfileSaved?:()=>void; section: "profiles" | "data" | "runtime"}) {
+  const { isParentMode, enterParentMode } = useAppMode();
+  const [loading, setLoading] = useState(true);
   const [skaters, setSkaters] = useState<Skater[]>([]);
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [storageStats, setStorageStats] = useState<StorageStats | null>(null);
@@ -72,21 +111,11 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [savingSkaterId, setSavingSkaterId] = useState<string | null>(null);
-  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
-  const [oldPin, setOldPin] = useState("");
-  const [newPinLength, setNewPinLength] = useState<PinLengthOption>(4);
-  const [newPin, setNewPin] = useState("");
-  const [confirmNewPin, setConfirmNewPin] = useState("");
-  const [pinError, setPinError] = useState<string | null>(null);
-  const [isSavingPin, setIsSavingPin] = useState(false);
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
   const [restoringFilename, setRestoringFilename] = useState<string | null>(null);
   const [apiTestResult, setApiTestResult] = useState<ApiConnectionTestResponse | null>(null);
   const [isTestingApi, setIsTestingApi] = useState(false);
 
-  useEffect(() => {
-    setNewPinLength((pinLength >= 4 && pinLength <= 6 ? pinLength : 4) as PinLengthOption);
-  }, [pinLength]);
 
   const showNotice = (message: string) => {
     setNotice(message);
@@ -94,13 +123,13 @@ export default function SettingsPage() {
   };
 
   const loadSettingsOverviewData = async () => {
-    const [skaterData, systemData, storageData, backupData] = await Promise.all([
-      fetchSkaters(),
-      fetchSystemInfo(),
-      fetchStorageStats(),
-      fetchBackups(),
+    if (section === "profiles") {
+      setSkaters(await fetchSkaters());
+      return;
+    }
+    const [systemData, storageData, backupData] = await Promise.all([
+      fetchSystemInfo(), fetchStorageStats(), fetchBackups(),
     ]);
-    setSkaters(skaterData);
     setSystemInfo(systemData);
     setStorageStats(storageData);
     setBackups(backupData);
@@ -157,9 +186,13 @@ export default function SettingsPage() {
     }
 
     let cancelled = false;
+    setLoading(true);
     const load = async () => {
       try {
-        await loadSettingsOverviewData();
+        if (section !== "runtime") {
+          await loadSettingsOverviewData();
+          return;
+        }
         if (cancelled) {
           return;
         }
@@ -168,6 +201,8 @@ export default function SettingsPage() {
         if (!cancelled) {
           setError("家长设置加载失败，请稍后重试。");
         }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
 
@@ -200,6 +235,7 @@ export default function SettingsPage() {
         birth_year: skater.birth_year,
       });
       setSkaters((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onProfileSaved?.();
       showNotice(`已保存 ${updated.display_name || updated.name} 的展示信息。`);
     } catch (requestError) {
       if (axios.isAxiosError(requestError)) {
@@ -209,68 +245,6 @@ export default function SettingsPage() {
       }
     } finally {
       setSavingSkaterId(null);
-    }
-  };
-
-  const openPinModal = () => {
-    setOldPin("");
-    setNewPin("");
-    setConfirmNewPin("");
-    setPinError(null);
-    setNewPinLength((pinLength >= 4 && pinLength <= 6 ? pinLength : 4) as PinLengthOption);
-    setIsPinModalOpen(true);
-  };
-
-  const closePinModal = () => {
-    setIsPinModalOpen(false);
-    setOldPin("");
-    setNewPin("");
-    setConfirmNewPin("");
-    setPinError(null);
-    setIsSavingPin(false);
-  };
-
-  const handleChangePinLength = (nextLength: PinLengthOption) => {
-    setNewPinLength(nextLength);
-    setNewPin((current) => current.slice(0, nextLength));
-    setConfirmNewPin((current) => current.slice(0, nextLength));
-    setPinError(null);
-  };
-
-  const handleSavePin = async () => {
-    if (!new RegExp(`^\\d{${pinLength}}$`).test(oldPin)) {
-      setPinError("旧 PIN 位数不正确。");
-      return;
-    }
-    if (!new RegExp(`^\\d{${newPinLength}}$`).test(newPin)) {
-      setPinError(`新 PIN 必须是 ${newPinLength} 位数字。`);
-      return;
-    }
-    if (newPin !== confirmNewPin) {
-      setPinError("两次输入的新 PIN 不一致。");
-      return;
-    }
-
-    setIsSavingPin(true);
-    setPinError(null);
-    try {
-      const result = await changePin(oldPin, newPin);
-      if (!result.success) {
-        setPinError(result.reason ?? "旧 PIN 不正确。");
-        setOldPin("");
-        return;
-      }
-      await refreshPinState();
-      closePinModal();
-      showNotice("家长 PIN 已更新。");
-    } catch (requestError) {
-      if (axios.isAxiosError(requestError)) {
-        setPinError(String(requestError.response?.data?.detail ?? "PIN 更新失败，请稍后重试。"));
-      } else {
-        setPinError("PIN 更新失败，请稍后重试。");
-      }
-    } finally {
-      setIsSavingPin(false);
     }
   };
 
@@ -427,7 +401,7 @@ export default function SettingsPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.32em] text-blue-500">Parent Settings</p>
           <h1 className="mt-4 text-3xl font-semibold text-slate-900 tablet:text-4xl">家长设置</h1>
           <p className="mt-4 text-base leading-8 text-slate-500">
-            进入家长模式后，才可以管理选手信息、API 兼容配置、手动备份和系统数据。
+            请先验证家长身份。
           </p>
           <button
             type="button"
@@ -441,26 +415,19 @@ export default function SettingsPage() {
     );
   }
 
+  if (loading) return <p role="status">正在读取设置…</p>;
   return (
     <div className="space-y-6">
-      {notice ? <div className="rounded-[24px] border border-blue-100 bg-blue-50 px-5 py-4 text-sm text-blue-700">{notice}</div> : null}
-      {error ? <div className="rounded-[24px] border border-rose-100 bg-rose-50 px-5 py-4 text-sm text-rose-600">{error}</div> : null}
+      {notice ? <div role="status" className="rounded-[24px] border border-blue-100 bg-blue-50 px-5 py-4 text-sm text-blue-700">{notice}</div> : null}
+      {error ? <div role="alert" className="rounded-[24px] border border-rose-100 bg-rose-50 px-5 py-4 text-sm text-rose-600">{error}</div> : null}
 
-      <section className="app-card p-6 tablet:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.32em] text-blue-500">Parent Settings</p>
-        <h1 className="mt-3 text-3xl font-semibold text-slate-900 tablet:text-4xl">家长设置</h1>
-        <p className="mt-4 max-w-3xl text-base leading-8 text-slate-500">
-          这里统一管理账号安全、选手展示信息、API 兼容配置，以及本地数据备份与恢复。
-        </p>
-      </section>
 
-      <section className="grid gap-6 web:grid-cols-[1.04fr_0.96fr]">
-        <div className="space-y-6">
+      {section === "runtime" && <>
           <section className="app-card p-6 tablet:p-7">
             <div className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">Pose Runtime</p>
-                <h2 className="mt-2 text-2xl font-semibold text-slate-900">二期姿态模式</h2>
+                <h2 className="mt-2 text-2xl font-semibold text-slate-900">姿态与追踪</h2>
                 <p className="mt-3 text-sm leading-7 text-slate-500">
                   这里可以直接确认当前环境是否真正启用了二期多姿态模型，以及为什么会回落到一期兼容模式。
                 </p>
@@ -589,29 +556,6 @@ export default function SettingsPage() {
               </Link>
             </div>
           </section>
-
-          <section className="app-card p-6 tablet:p-7">
-            <div className="flex flex-col gap-4 tablet:flex-row tablet:items-center tablet:justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">Security</p>
-                <h2 className="mt-2 text-2xl font-semibold text-slate-900">安全设置</h2>
-                <p className="mt-3 text-sm leading-7 text-slate-500">家长 PIN 用于进入家长模式、删除分析记录和执行敏感操作确认。</p>
-              </div>
-              <button
-                type="button"
-                onClick={openPinModal}
-                className="min-h-[46px] rounded-full bg-blue-500 px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-600"
-              >
-                修改 PIN
-              </button>
-            </div>
-
-            <div className="mt-5 flex min-h-[76px] items-center justify-between gap-4 rounded-[24px] border border-slate-200 bg-slate-50 px-5 py-4">
-              <p className="text-sm font-medium text-slate-600">当前 PIN 位数</p>
-              <p className="shrink-0 text-3xl font-semibold leading-none text-slate-900">{pinLength} 位</p>
-            </div>
-          </section>
-
           <section className="app-card p-6 tablet:p-7">
             <div className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:justify-between">
               <div>
@@ -654,17 +598,20 @@ export default function SettingsPage() {
             </div>
           </section>
 
+      </>}
+      {section === "profiles" &&
           <section className="app-card p-6 tablet:p-7">
             <div className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">Profiles</p>
-                <h2 className="mt-2 text-2xl font-semibold text-slate-900">选手展示信息</h2>
+                <h2 className="mt-2 text-2xl font-semibold text-slate-900">家庭档案</h2>
                 <p className="mt-3 text-sm leading-7 text-slate-500">这里修改首页和报告页里展示的昵称、头像和出生年份。</p>
               </div>
               <div className="app-pill text-sm font-semibold text-slate-600">共 {skaters.length} 位选手</div>
             </div>
 
             <div className="mt-6 grid gap-4">
+              {!skaters.length && !error && <p>还没有可编辑的选手档案。</p>}
               {skaters.map((skater) => (
                 <article key={skater.id} className="rounded-[24px] border border-slate-200 bg-slate-50 p-4">
                   <div className="grid gap-4 md:grid-cols-3">
@@ -713,9 +660,8 @@ export default function SettingsPage() {
               ))}
             </div>
           </section>
-        </div>
-
-        <div className="space-y-6">
+      }
+      {section === "data" && <>
           <section className="app-card p-6 tablet:p-7">
             <div className="flex flex-col gap-4 tablet:flex-row tablet:items-center tablet:justify-between">
               <div>
@@ -799,84 +745,7 @@ export default function SettingsPage() {
               <p className="mt-2 text-3xl font-semibold text-slate-900">{storageStats?.archived_count ?? "--"}</p>
             </div>
           </section>
-        </div>
-      </section>
-
-      <AdvancedToolsLinks />
-
-      {isPinModalOpen ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/36 px-4 backdrop-blur-sm">
-          <section className="app-card w-full max-w-xl p-6 tablet:p-7">
-            <p className="text-xs font-semibold uppercase tracking-[0.32em] text-blue-500">Security</p>
-            <h2 className="mt-3 text-2xl font-semibold text-slate-900">修改家长 PIN</h2>
-
-            <div className="mt-6 space-y-6">
-              <div>
-                <p className="mb-3 text-sm font-medium text-slate-700">旧 PIN（{pinLength} 位）</p>
-                <PinInput length={pinLength} value={oldPin} onChange={setOldPin} error={Boolean(pinError?.includes("旧"))} autoFocus label="旧 PIN" />
-              </div>
-
-              <div>
-                <p className="text-sm font-medium text-slate-700">新 PIN 位数</p>
-                <div className="mt-3 inline-flex rounded-full bg-slate-100 p-1">
-                  {[4, 5, 6].map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => handleChangePinLength(option as PinLengthOption)}
-                      className={`min-h-[44px] rounded-full px-4 text-sm font-semibold transition ${
-                        newPinLength === option ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
-                      }`}
-                    >
-                      {option} 位
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="mb-3 text-sm font-medium text-slate-700">新 PIN</p>
-                <PinInput
-                  length={newPinLength}
-                  value={newPin}
-                  onChange={setNewPin}
-                  error={Boolean(pinError && !pinError.includes("旧") && newPin.length === newPinLength)}
-                  label="新 PIN"
-                />
-              </div>
-
-              <div>
-                <p className="mb-3 text-sm font-medium text-slate-700">确认新 PIN</p>
-                <PinInput
-                  length={newPinLength}
-                  value={confirmNewPin}
-                  onChange={setConfirmNewPin}
-                  error={Boolean(pinError && confirmNewPin.length === newPinLength)}
-                  label="确认新 PIN"
-                />
-              </div>
-            </div>
-
-            {pinError ? <p className="mt-5 text-sm text-rose-500">{pinError}</p> : null}
-
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
-              <button type="button" onClick={closePinModal} className="app-pill">
-                取消
-              </button>
-              <SubmitButton
-                onClick={() => void handleSavePin()}
-                disabled={oldPin.length !== pinLength || newPin.length !== newPinLength || confirmNewPin.length !== newPinLength}
-                status={isSavingPin ? "submitting" : pinError ? "error" : "idle"}
-                error={pinError}
-                loadingLabel="保存中..."
-                className="min-h-[44px] rounded-full bg-blue-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                保存
-              </SubmitButton>
-            </div>
-          </section>
-        </div>
-      ) : null}
+      </>}
     </div>
   );
 }

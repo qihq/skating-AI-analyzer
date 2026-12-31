@@ -59,7 +59,7 @@ export function Upload({a,simple=false,online=true,onSaving}:{a:Archive;onSaving
   }
   const person=a.people.find(p=>p.id===a.who);
   return <>{!simple&&<Heading eyebrow="VIDEO INTAKE" title="添加训练视频"/>}
-    <form className={simple?'easy-add':'upload-layout'} onSubmit={save}>
+    <form className={simple?'easy-add':file?'upload-layout':'upload-layout choose-file'} onSubmit={save}>
       {simple&&<SaveSteps step={file?1:0}/>}
       <div className={simple?'pick-video':'drop '+(drag?'over':'')} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);pick(e.dataTransfer.files[0])}}>
         {simple&&<h2>{file?'确认这段视频':'添加视频'}</h2>}
@@ -67,19 +67,21 @@ export function Upload({a,simple=false,online=true,onSaving}:{a:Archive;onSaving
         {!simple&&<><strong>{file?.name||'选择训练原片'}</strong><small>{file?(file.size/1048576).toFixed(1)+' MB':'MP4、MOV、AVI　·　最大 500 MB'}</small></>}
         <input ref={input} aria-label="选择训练视频" type="file" accept="video/*,.mp4,.mov,.avi" hidden onChange={e=>{pick(e.target.files?.[0]);e.target.value=''}}/>
         {canCapture&&<input ref={camera} aria-label="系统拍摄" type="file" accept="video/*" capture="environment" hidden onChange={e=>{pick(e.target.files?.[0]);e.target.value=''}}/>}
-        <button type="button" className={simple&&!file?'primary':'secondary'} disabled={busy} onClick={()=>input.current?.click()}><FolderOpen/>{file?'更换视频':simple?'从相册选视频':'选择视频文件'}</button>
+        <button type="button" className={!file?'primary':'secondary'} disabled={busy} onClick={()=>input.current?.click()}><FolderOpen/>{file?'更换视频':simple?'从相册选视频':'选择视频文件'}</button>
         {canCapture&&!file&&<button type="button" className="secondary" disabled={busy} onClick={()=>camera.current?.click()}><Video/>拍视频</button>}
       </div>
       <fieldset className={simple?'easy-confirm':'upload-fields'} disabled={busy}>
-        {!simple?<><h2><FileVideo size={20}/>视频信息</h2><label>练习档案<select value={a.who} onChange={e=>a.setWho(e.target.value)}>{a.people.map(p=><option key={p.id} value={p.id}>{p.display_name||p.name}</option>)}</select></label>
+        {!simple && file?<><h2><FileVideo size={20}/>确认保存</h2><p>保存到 {person?.display_name||person?.name||'当前档案'}。</p>
+          <details><summary>更改档案、课次或备注</summary><label>练习档案<select value={a.who} onChange={e=>a.setWho(e.target.value)}>{a.people.map(p=><option key={p.id} value={p.id}>{p.display_name||p.name}</option>)}</select></label>
           <label>关联课次<select value={session} onChange={e=>setSession(e.target.value)}><option value="">不关联课次</option>{a.sessions.map(s=><option key={s.id} value={s.id}>{s.session_date} · {s.location}</option>)}</select></label>
-          <details><summary>手动分类与备注（可选）</summary><div className="field-pair"><label>手动分类<select value={type} onChange={e=>{setType(e.target.value);setSub(actionSubtypes(e.target.value)[0])}}>{ACTION_TYPES.map(t=><option key={t}>{t}</option>)}</select></label><label>动作细分<select value={sub} onChange={e=>setSub(e.target.value)}>{actionSubtypes(type).map(t=><option key={t}>{t}</option>)}</select></label></div>
+          <div className="field-pair"><label>手动分类<select value={type} onChange={e=>{setType(e.target.value);setSub(actionSubtypes(e.target.value)[0])}}>{ACTION_TYPES.map(t=><option key={t}>{t}</option>)}</select></label><label>动作细分<select value={sub} onChange={e=>setSub(e.target.value)}>{actionSubtypes(type).map(t=><option key={t}>{t}</option>)}</select></label></div>
           <label>训练备注<textarea rows={3} maxLength={2000} value={note} onChange={e=>setNote(e.target.value)} placeholder="这次想回看什么？"/></label></details></>:
           file&&<strong>保存到：{person?.display_name||person?.name}</strong>}
+        {!simple&&!a.loading&&!a.who&&!a.error&&<p role="status">请先从顶部菜单选择练习档案。</p>}
         {(err||a.error)&&<p role="alert">{err||a.error}</p>}
         {uncertain&&<Link className="secondary" to={simple?'/album':'/library'} onClick={a.refresh}>查看片库</Link>}
         {busy&&pct!==undefined&&pct<100&&<progress max="100" value={pct} aria-label="上传进度"/>}
-        {(!simple||file)&&<button className="primary" disabled={!file||!ok||!online||!a.who||a.loading||!!a.error||busy||uncertain}><Save/>
+        {file&&<button className="primary" disabled={!ok||!online||!a.who||a.loading||!!a.error||busy||uncertain}><Save/>
           <span aria-live="polite">{!busy?'保存到家庭片库':pct===undefined?'正在传到家庭设备…':pct===100?'正在确认保存…':'正在上传 '+pct+'%'}</span></button>}
         <small><ShieldCheck size={18}/>只存到家庭设备，不发送给 AI。</small>
       </fieldset>
@@ -126,7 +128,7 @@ function Record({id,a,onConfirm}:ReviewProps & {id:string}){
       </div>
       <section className="inspector" ref={focusSlot}>
         <div className="review-tabs" role="group" aria-label="复盘内容">
-          {tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>select(t)}>{t}</button>)}
+          {tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>select(t)}>{t==='分析'?'教练重点':t==='练法'?'怎么练':'看证据'}</button>)}
           <i style={{transform:'translateX('+100*tabs.indexOf(tab)+'%)'}}/>
         </div>
         <TrainingFocus player={player} manifest={d.media_manifest} track={track} original={original} who={a.who} id={id} action={action} requested={focusRequest} refresh={focusRefresh}

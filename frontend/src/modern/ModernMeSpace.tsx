@@ -19,8 +19,7 @@ export type MeView = "overview" | "family" | "appearance" | "advanced" | "about"
 type AdvancedTool = "providers" | "debug" | "golden" | "shadow" | "observations";
 
 const ITEMS = [
-  { id: "overview", label: "总览", to: "/me" },
-  { id: "family", label: "家庭与模式", to: "/me?view=family" },
+  { id: "overview", label: "设置", to: "/settings" },
   { id: "appearance", label: "外观", to: "/me?view=appearance" },
   { id: "advanced", label: "高级工具", to: "/me?view=advanced" },
   { id: "about", label: "关于", to: "/me?view=about" },
@@ -32,7 +31,7 @@ const THEME_OPTIONS: Array<{ id: IslandThemePreference; label: string; emoji: st
 ];
 
 function MeFrame({ view, children }: { view: MeView; children: ReactNode }) {
-  return <div className="modern-space"><IslandPageHeader title="居民服务处" description="家庭成员、界面模式、岛屿外观和高级工具都集中在这里。"/><SectionNav label="居民服务处分区" items={[...ITEMS]} activeId={view}/>{children}</div>;
+  return <div className="modern-space"><IslandPageHeader title="设置" description=""/><SectionNav label="居民服务处分区" items={[...ITEMS]} activeId={view}/>{children}</div>;
 }
 
 function AppearancePanel() {
@@ -47,14 +46,17 @@ function AboutPanel() {
 function AdvancedOverview() {
   const { isParentMode, enterParentMode } = useAppMode();
   if (!isParentMode) return <IslandCard className="modern-me-panel modern-lock-panel" tone="sun"><IslandIcon name="lock"/><h2>高级工具需要家长模式</h2><p>API 配置、调试和 Golden 标注会影响分析结果，需要家长确认后使用。</p><button className="island-button island-button--primary" onClick={()=>void enterParentMode()}>进入家长模式</button></IslandCard>;
-  return <div className="modern-tool-grid"><Link to="/me/advanced?tool=providers"><span>🔌</span><strong>模型与 API</strong><small>供应商和连接配置</small></Link><Link to="/me/advanced?tool=debug"><span>🧭</span><strong>诊断调试</strong><small>管线、日志和运行状态</small></Link><Link to="/me/advanced?tool=golden"><span>🏷️</span><strong>Golden 标注</strong><small>高精度目标与关键帧</small></Link><Link to="/me/advanced?tool=shadow"><span>🌒</span><strong>Shadow 状态</strong><small>隔离模式与零写入边界</small></Link></div>;
+  return <div className="modern-tool-grid"><Link to="/settings/api"><span>🔌</span><strong>模型与 API</strong><small>供应商和连接配置</small></Link><Link to="/me/advanced?tool=debug"><span>🧭</span><strong>诊断调试</strong><small>管线、日志和运行状态</small></Link><Link to="/me/advanced?tool=golden"><span>🏷️</span><strong>Golden 标注</strong><small>高精度目标与关键帧</small></Link><Link to="/me/advanced?tool=shadow"><span>🌒</span><strong>Shadow 状态</strong><small>隔离模式与零写入边界</small></Link></div>;
 }
 
 export default function ModernMeSpace() {
   const [params] = useSearchParams();
   const requested = params.get("view") as MeView | null;
   const view = ITEMS.some((item)=>item.id===requested)?requested!:"overview";
-  const content: Record<MeView,ReactNode> = {overview:<div className="modern-me-grid"><IslandCard className="modern-me-panel" tone="mint"><IslandTitle>家庭岛民</IslandTitle><h2>儿童与家长共享同一座岛</h2><p>切换模式只调整内容密度、措辞和高级权限，不会改变页面结构或丢失当前任务。</p><Link className="island-text-link" to="/me?view=family">管理家庭与模式 <IslandIcon name="arrow"/></Link></IslandCard><IslandCard className="modern-me-panel" tone="sky"><IslandTitle>岛屿外观</IslandTitle><h2>让天空跟着时间变化</h2><p>晨间、白天、傍晚与夜间都拥有独立氛围，也可以手动固定。</p><Link className="island-text-link" to="/me?view=appearance">调整外观 <IslandIcon name="arrow"/></Link></IslandCard><IslandCard className="modern-me-panel"><IslandTitle>高级工具</IslandTitle><h2>专业能力集中管理</h2><p>调试、Golden 标注与 API 配置不再散落在业务页面。</p><Link className="island-text-link" to="/me?view=advanced">打开高级工具 <IslandIcon name="arrow"/></Link></IslandCard></div>,family:<div className="modern-legacy-surface"><SettingsPage/></div>,appearance:<AppearancePanel/>,advanced:<AdvancedOverview/>,about:<AboutPanel/>};
+  if (view === "overview" || view === "family") {
+    return <Suspense fallback={<p role="status">正在打开设置…</p>}><SettingsPage/></Suspense>;
+  }
+  const content = {appearance:<AppearancePanel/>,advanced:<AdvancedOverview/>,about:<AboutPanel/>};
   return <MeFrame view={view}><Suspense fallback={<div className="island-route-loading">正在打开居民服务处…</div>}>{content[view]}</Suspense></MeFrame>;
 }
 
@@ -62,5 +64,11 @@ export function ModernAdvancedTool({ initialTool }: { initialTool?: AdvancedTool
   const [params] = useSearchParams();
   const tool=(params.get("tool") as AdvancedTool|null)??initialTool??"providers";
   const content:Record<AdvancedTool,ReactNode>={providers:<ApiSettingsPage/>,debug:<DebugPage/>,golden:<GoldenCatalogShell/>,shadow:<><ShadowStatusCard/><ShadowWorkspace analysisId={params.get("analysis") ?? undefined}/></>,observations:<DetectionObservationPanel analysisId={params.get("analysis") ?? undefined}/>};
-  return <MeFrame view="advanced"><div className="modern-advanced-tabs"><Link className={tool==="providers"?"is-active":""} to="/me/advanced?tool=providers">模型与 API</Link><Link className={tool==="debug"?"is-active":""} to="/me/advanced?tool=debug">诊断调试</Link><Link className={tool==="golden"?"is-active":""} to="/me/advanced?tool=golden">Golden 标注</Link><Link className={tool==="shadow"?"is-active":""} to="/me/advanced?tool=shadow">Shadow 状态</Link><Link className={tool==="observations"?"is-active":""} to="/me/advanced?tool=observations">候选观察</Link></div><div className="modern-legacy-surface"><Suspense fallback={<div className="island-route-loading">正在加载高级工具…</div>}>{content[tool]??content.providers}</Suspense></div></MeFrame>;
+  if (tool === "providers") return <Suspense fallback={<p role="status">正在打开 API 设置…</p>}><ApiSettingsPage/></Suspense>;
+  return <div className="modern-space">
+    <Link className="ice-tools-back" to="/settings">返回设置</Link>
+    <div className="modern-legacy-surface">
+      <Suspense fallback={<p role="status">正在加载高级工具…</p>}>{content[tool]??content.providers}</Suspense>
+    </div>
+  </div>;
 }

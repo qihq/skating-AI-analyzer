@@ -1,9 +1,12 @@
 import { formatKeyframeTimestamp, JUMP_STAGE_ORDER } from "../utils/keyframeEvidence";
 
-export type JumpStage = typeof JUMP_STAGE_ORDER[number];
+const storyboardStages = ["prepare", ...JUMP_STAGE_ORDER, "exit"] as const;
+export type JumpStage = typeof storyboardStages[number];
 export type StoryFrame = { image: string; time: number | null; frame: string; basis?: string };
 type Story = Partial<Record<JumpStage, StoryFrame>>;
-const labels = { takeoff: "起跳", "pull-in": "收紧", apex: "最高点", rotation: "空中旋转", landing: "落冰" };
+const labels: Record<JumpStage, string> = {
+  prepare: "准备", takeoff: "起跳", "pull-in": "收紧", apex: "最高点", rotation: "空中旋转", landing: "落冰", exit: "滑出",
+};
 
 export default function JumpStoryboard({ automatic, manual, onSeek, onChange, currentIndex, disabled }: {
   automatic: Story;
@@ -26,7 +29,7 @@ export default function JumpStoryboard({ automatic, manual, onSeek, onChange, cu
     <h3>跳跃分解</h3>
     {onChange && currentIndex != null && <p>当前原帧：F{currentIndex + 1}</p>}
     <div className="jump-story-grid">
-      {JUMP_STAGE_ORDER.map(stage => {
+      {storyboardStages.map(stage => {
         const label = labels[stage], own = manual[stage], auto = automatic[stage];
         return <div key={stage} role="group" aria-label={label} className="jump-story-cell">
           <h4>{label}</h4>

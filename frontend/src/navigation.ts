@@ -3,10 +3,10 @@ export type PrimaryTab = "home" | "review" | "archive" | "path";
 export type ModernSpace = "home" | "review" | "growth" | "me";
 
 export const MODERN_NAV_ITEMS = [
-  { space: "home", to: "/home", label: "首页", detail: "今日岛屿", icon: "home", primary: false },
-  { space: "review", to: "/review", label: "开始复盘", detail: "冰场小屋", icon: "review", primary: true },
-  { space: "growth", to: "/growth", label: "成长", detail: "成长群岛", icon: "growth", primary: false },
-  { space: "me", to: "/me", label: "我的", detail: "居民服务处", icon: "me", primary: false },
+  { space: "home", to: "/home", label: "今日", detail: "练习重点", icon: "home", primary: false },
+  { space: "review", to: "/review", label: "复盘", detail: "视频与建议", icon: "review", primary: true },
+  { space: "growth", to: "/growth", label: "成长", detail: "记录与对比", icon: "growth", primary: false },
+  { space: "me", to: "/settings", label: "设置", detail: "家庭与应用", icon: "me", primary: false },
 ] as const;
 
 export const PRIMARY_NAV_ITEMS = [
@@ -43,6 +43,6 @@ export function modernSpaceForPath(pathname: string): ModernSpace | undefined {
     pathname.startsWith("/plan") ||
     pathname.startsWith("/snowball")
   ) return "growth";
-  if (pathname.startsWith("/me") || pathname.startsWith("/settings") || pathname.startsWith("/debug") || pathname.startsWith("/golden")) return "me";
+  if (pathname.startsWith("/parent/setup") || pathname.startsWith("/me") || pathname.startsWith("/settings") || pathname.startsWith("/debug") || pathname.startsWith("/golden")) return "me";
   return undefined;
 }

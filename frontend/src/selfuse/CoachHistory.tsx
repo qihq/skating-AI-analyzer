@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {apiClient} from "../api/client";
-import {checkedObservation, modeLabels, ReviewCheck, SequencePicture, sourceLinks, type Mode, type SavedReport} from "./ClipCoach";
+import {checkedObservation, coachVideos, modeLabels, ReviewCheck, SequencePicture, sourceLinks, type Mode, type SavedReport} from "./ClipCoach";
 import {describeRequestError} from "./selfuseCopy";
 
 type Entry = {fingerprint: string; clip: string; revision: string; mode: Mode | 'lesson'; model: string; status: string;
@@ -65,7 +65,10 @@ export function CoachHistory({base, search, refresh, onFocus, onEvidence}: {base
     {error && <p role="alert">{error}</p>}
     {entry && !report && !error && <p role="status">正在打开当时的素材…</p>}
     {entry && report && <>
-      {report.video && <video controls playsInline preload="metadata" aria-label="当时送审的静音短片" src={report.video.url} style={{width:"100%",maxWidth:480}}/>}
+      {coachVideos(report).map(video=><figure key={video.url} style={{margin:0}}>
+        <video controls playsInline preload="metadata" aria-label="当时送审的静音短片" src={video.url} style={{width:"100%",maxWidth:480}}/>
+        <figcaption>原片 {video.time.toFixed(3)}–{video.end.toFixed(3)} 秒</figcaption>
+      </figure>)}
       <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{report.pictures.map(picture=>"moments" in picture
         ? <SequencePicture key={picture.sha} picture={picture} saved onSeek={(i,time)=>onEvidence(entry,i,time)}/>
         : <figure key={picture.index} style={{margin:0}}>

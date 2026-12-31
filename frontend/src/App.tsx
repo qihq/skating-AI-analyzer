@@ -158,13 +158,13 @@ export default function App() {
           <Route path="/report/:id/target" element={<ThemedPage classic={<TargetSelectionPage />} modern={<ModernReviewSpace title="确认主滑行者" description="确认这次要分析的滑行者，然后继续生成同一份复盘。"><TargetSelectionPage hideHeader /></ModernReviewSpace>} />} />
           <Route path="/me" element={<ModernMeSpace />} />
           <Route path="/me/advanced" element={<ModernAdvancedTool />} />
-          <Route path="/settings" element={<ThemedPage classic={<SettingsPage />} modern={<ModernMeSpace />} />} />
-          <Route path="/settings/api" element={<ThemedPage classic={<ApiSettingsPage />} modern={<ModernAdvancedTool />} />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/api" element={<ApiSettingsPage />} />
           <Route path="/debug" element={<ThemedPage classic={<DebugPage />} modern={<ModernAdvancedTool initialTool="debug" />} />} />
           <Route path="/golden" element={<ThemedPage classic={<DebugPage workspace="golden" />} modern={<ModernAdvancedTool initialTool="golden" />} />} />
         </Route>
         <Route element={<ModernOnlyLayout />}>
-          <Route path="/parent/setup" element={<ThemedPage classic={<ParentSetupPage />} modern={<ModernMeSpace />} />} />
+          <Route path="/parent/setup" element={<ParentSetupPage />} />
           <Route path="/plan/:plan_id" element={<ThemedPage classic={<PlanPage />} modern={<ModernGrowthFrame view="plans"><PlanPage /></ModernGrowthFrame>} />} />
         </Route>
       </Routes>

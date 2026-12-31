@@ -1,0 +1,94 @@
+.ice-settings {
+  color-scheme: light dark;
+  --pref-bg: light-dark(#fff,#101820);
+  --pref-text: light-dark(#122338,#f1f6ff);
+  --pref-soft: light-dark(#f3f7fb,#192634);
+  --pref-muted: light-dark(#506378,#b6c7da);
+  --pref-border: light-dark(#dbe4ee,#384d62);
+  --pref-focus: light-dark(#075ebc,#92c9ff);
+  --pref-inverse: light-dark(white,#102439);
+  --pref-alert: light-dark(#ae203a,#ffb7bf);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: clamp(16px,3vw,32px);
+  max-width: 800px;
+  background: var(--pref-bg);
+  color: var(--pref-text);
+  border-radius: 16px;
+  font: 400 16px/1.55 system-ui,"Microsoft YaHei",sans-serif;
+  overflow-wrap: anywhere;
+}
+.family .ice-settings {color-scheme:inherit;padding:0;border-radius:0}
+[data-island-period="night"] .ice-settings {color-scheme:dark}
+.ice-settings [hidden]:not([hidden="until-found" i]) {display:none!important}
+.ice-settings :is(header,.ice-links a,.ice-options) {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+}
+.ice-settings header {flex-wrap:wrap;margin-bottom:16px}
+.ice-settings :is(h1,h2,h3,strong,p,small) {margin:0;color:var(--pref-text);line-height:1.45}
+.ice-settings h1 {font-size:clamp(24px,3vw,32px);font-weight:700}
+.ice-settings h2 {font-size:21px}
+.ice-settings h3 {font-size:18px}
+.ice-settings :is(small,p) {display:block;color:var(--pref-muted);font-size:15px;margin-block:8px}
+.ice-settings small {margin:4px 0 0;font-size:14px}
+.ice-settings strong {display:block;font-size:17px}
+.ice-settings :is(a,summary,button) {
+  box-sizing:border-box;min-height:44px;cursor:pointer;font-weight:600;text-decoration:none;
+  color:var(--pref-focus);transition:background-color 160ms ease-out;
+}
+.ice-settings :is(button,.app-pill,.ice-back) {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:8px 12px;border:1px solid var(--pref-border);background:var(--pref-bg);border-radius:8px;
+}
+.ice-settings .ice-back {padding-inline:0;border:0;margin-bottom:8px}
+.ice-settings .ice-back::before {content:"‹";font-size:22px}
+.ice-settings .ice-links a,.ice-settings summary {
+  color:var(--pref-text);padding:16px 4px;border-bottom:1px solid var(--pref-border);
+}
+.ice-settings .ice-links a::after {content:"";width:8px;height:8px;border-top:2px solid var(--pref-muted);border-right:2px solid var(--pref-muted);transform:rotate(45deg);margin-right:8px;flex:none}
+.ice-settings details[open] {padding-bottom:16px}
+.ice-settings details[open] summary {margin-bottom:16px;color:var(--pref-focus)}
+.ice-settings .ice-options {gap:8px;margin-block:16px}
+.ice-settings .ice-options button {flex:1;min-width:0;padding-inline:4px}
+.ice-settings :is(button[aria-pressed=true],.ice-save,button.bg-blue-500,button.bg-slate-900) {
+  background:var(--pref-focus);color:var(--pref-inverse);border-color:transparent;
+}
+.ice-settings button.bg-rose-500 {background:#b61b36;color:white}
+.ice-settings button:disabled {opacity:.58;cursor:not-allowed}
+.ice-settings :focus-visible {outline:3px solid var(--pref-focus);outline-offset:3px}
+.ice-settings :is(label,fieldset) {display:grid;gap:8px;min-width:0;margin:0;border:0;padding:0;font-weight:600}
+.ice-settings :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {
+  display:block;width:100%;min-width:0;max-width:100%;min-height:48px;box-sizing:border-box;
+  color:var(--pref-text);background:var(--pref-bg);border:1px solid var(--pref-muted);
+  padding:10px 12px;font-family:inherit;font-weight:400;line-height:1.5;border-radius:8px;font-size:16px;
+}
+.ice-settings :is(.grid,.flex)>* {min-width:0;max-width:100%}
+.ice-settings .flex {flex-wrap:wrap}
+.ice-settings .app-card {background:transparent;border:0;box-shadow:none;padding:20px 0!important}
+.ice-settings :is(.bg-slate-50,.bg-white,article,.bg-blue-50,.bg-rose-50,.bg-amber-50) {
+  border-radius:12px;background:var(--pref-soft);border-color:var(--pref-border);color:var(--pref-text)
+}
+.ice-settings :is(article,.app-card) {overflow-wrap:anywhere}
+.ice-settings :is(.text-slate-500,.text-slate-600,.text-slate-700,.text-slate-900,.text-blue-700,.text-emerald-700,.text-amber-700):not(button):not(.rounded-full) {color:var(--pref-text)}
+.ice-settings :is([role=alert],.text-rose-600,.text-rose-500,.bg-rose-50) {color:var(--pref-alert)}
+.ice-settings p.uppercase {display:none}
+.ice-settings [role=dialog] {max-height:85dvh;overflow:auto;background:var(--pref-bg)}
+.ice-settings .fixed[role=presentation] {z-index:120}
+.ice-settings.ice-pin {max-width:480px}
+.ice-pin fieldset {gap:16px;margin-top:24px}
+.ice-pin .ice-options {margin:0}
+.ice-pin input {letter-spacing:.6em}
+.ice-api>label {margin-top:20px}
+.ice-api article {padding:16px}
+.ice-api article>div:first-child {display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.ice-api [role=status],.ice-api [role=alert] {padding:12px;background:var(--pref-soft);border-radius:8px}
+@media (hover:hover) {
+  .ice-settings :is(.ice-links a,summary,button:not(:disabled)):hover {background:var(--pref-soft);color:var(--pref-focus)}
+  .ice-settings button:not(:disabled):hover {border-color:var(--pref-focus)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .ice-settings * {transition:none!important}
+}

@@ -11,12 +11,12 @@ import "./modern-island.css";
 import NetworkStatus from "./NetworkStatus";
 
 const PAGE_TITLES: Array<[string, string]> = [
-  ["/analysis", "分析详情"], ["/report", "分析详情"], ["/review", "冰场小屋"],
-  ["/growth", "成长群岛"], ["/archive", "成长群岛"], ["/history", "成长群岛"],
-  ["/compare", "成长群岛"], ["/chapters", "成长群岛"], ["/annual", "成长群岛"],
-  ["/path", "成长群岛"], ["/plan", "成长群岛"], ["/snowball", "成长群岛"],
-  ["/me", "居民服务处"], ["/settings", "居民服务处"], ["/debug", "高级工具"],
-  ["/golden", "高级工具"], ["/home", "今日岛屿"],
+  ["/analysis", "分析详情"], ["/report", "分析详情"], ["/review", "视频复盘"],
+  ["/growth", "成长记录"], ["/archive", "成长记录"], ["/history", "成长记录"],
+  ["/compare", "成长记录"], ["/chapters", "成长记录"], ["/annual", "成长记录"],
+  ["/path", "成长记录"], ["/plan", "成长记录"], ["/snowball", "成长记录"],
+  ["/me", "设置"], ["/settings", "设置"], ["/parent/setup", "家长 PIN"], ["/debug", "高级工具"],
+  ["/golden", "高级工具"], ["/home", "今日训练"],
 ];
 
 function ModernShellContent() {
@@ -33,7 +33,7 @@ function ModernShellContent() {
         <header className="island-topbar">
           <div className="island-topbar__identity">
             <span className="island-topbar__leaf" aria-hidden="true">❄</span>
-            <div><strong>{title}</strong><small>IceBuddy · 冰上成长岛</small></div>
+            <div><strong>{title}</strong><small>IceBuddy</small></div>
           </div>
           <div className="island-topbar__actions">
             <Link to="/me?view=appearance" aria-label="外观与时段主题" className="island-icon-button"><IslandIcon name="sun" /></Link>

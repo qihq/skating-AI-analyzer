@@ -1,5 +1,5 @@
-const shell='icebuddy-studio-offline-v3';
-const retired=['icebuddy-shell-v1','icebuddy-studio-offline-v1','icebuddy-studio-offline-v2'];
+const shell='icebuddy-studio-offline-v7';
+const retired=['icebuddy-shell-v1','icebuddy-studio-offline-v1','icebuddy-studio-offline-v2','icebuddy-studio-offline-v3','icebuddy-studio-offline-v4','icebuddy-studio-offline-v5','icebuddy-studio-offline-v6'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(shell);
   await cache.addAll(['/offline.html','/brand.svg'].map(path=>new Request(path,{cache:'reload'})));

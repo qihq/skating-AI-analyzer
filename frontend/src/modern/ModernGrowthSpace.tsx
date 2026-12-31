@@ -29,8 +29,11 @@ const ITEMS = [
 export function ModernGrowthFrame({ view, children }: { view: GrowthView; children: ReactNode }) {
   return (
     <div className="modern-space modern-growth-space">
-      <IslandPageHeader title="成长群岛" description="把趋势、历史、故事、技能与训练计划收在同一片群岛。" />
-      <SectionNav label="成长群岛分区" items={[...ITEMS]} activeId={view} />
+      <IslandPageHeader title="成长记录" />
+      <details className="ice-summary" key={view}>
+        <summary>切换记录 · {ITEMS.find(item=>item.id===view)?.label}</summary>
+        <SectionNav label="成长记录分区" items={[...ITEMS]} activeId={view} />
+      </details>
       <div className="modern-legacy-surface"><Suspense fallback={<div className="island-route-loading">正在前往这片岛屿…</div>}>{children}</Suspense></div>
     </div>
   );

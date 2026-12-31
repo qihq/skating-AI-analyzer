@@ -105,10 +105,9 @@ a clip from the gallery or camera; the parent home keeps the full workbench. Cho
 never unlocks parent mode — adopting or correcting practice advice still needs the parent
 PIN. A parent can publish the agreed practice as one sentence for the family (`发布给家人`)
 and update or withdraw it. The short-text endpoint (`/api/skaters/{who}/practice-today`) is
-implemented in the household candidate image and was checked there with synthetic clips on
-a separate data volume; the NAS is not upgraded yet, and this public repository still ships
-only the frontend and its synthetic checks. Until the service is upgraded, `今天一起练`
-stays a local, temporary reminder.
+implemented in the household deployment and was checked there with synthetic clips on a
+separate data volume. This public repository still ships only the frontend and its synthetic
+checks; the household backend, models and container image stay private.
 
 A synthetic demo runs entirely on this machine:
 
@@ -120,16 +119,27 @@ node frontend/family-studio/checks/consent.cjs
 ```
 
 The design notes live in [docs/ui-redesign](./docs/ui-redesign/README.md): 05 covers the
-three views and motion, 06 the first round of checks, 07 the second round, and 08 the third
-round with household service integration, PWA upgrade and the NAS handover. Every person,
-clip and judgement in the demo is synthetic.
+three views and motion, 06 the first round of checks, 07 the second round, 08 the third
+round with household service integration, PWA upgrade and the NAS handover, and 09 the
+2026-12-31 navigation and settings refresh. Every person, clip and judgement in the demo is
+synthetic.
+
+The latest interface round gives the studio five primary tabs — 今日, 片库, 课次, 成长 and
+设置 — and turns settings into a short grouped index: family profiles, parent PIN, API
+settings, data management, analysis service, appearance and home-screen options, and
+privacy, with advanced tools folded underneath. Preference and PIN screens share one
+light/dark stylesheet with 44 px touch targets and reduced-motion support. The studio also
+ships an optional sign-in screen; it stays hidden until a deployment enables server-side
+sessions on an HTTPS entrance, and no credentials ship in this repository. The jump
+storyboard adds preparation and exit frames next to the existing stages, and the service
+worker retires every known older app cache whenever the shell version changes.
 
 When the grandparent saves a clip, the other open family views refresh their albums on
 returning to the foreground without interrupting playback, picking or saving. Old
 comparison links are checked against both specified video IDs and the profile even when the
 clips are not on the first page, and a missing or mismatched clip is never replaced by
-another. The family PWA service worker uses a new cache version on upgrade and removes only
-the three known older app caches.
+another. The family PWA service worker uses a new cache version on upgrade and removes every
+known older app cache.
 
 The studio works from saved evidence, so nothing leaves the house until the exact material
 is confirmed:

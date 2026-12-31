@@ -21,10 +21,11 @@ type Advice = FocusSource & {text: string; observed: string; limitation: string;
   corrected?: boolean; historical?: boolean; camera?: string; priority?: string; checkpoint?: string; model?: string;
   action?: string; strength?: string; strength_frames?: (Frame & {frame: number})[];
   lesson_version?: number; drill?: string; check?: string; sources?: string[]; all_frames?: Frame[];
+  evidence_gaps?: [number,number][];
   claim_frames?: Record<string, Frame[]>;
   claim_sources?: Record<string, string[]>; disputed?: string[]; direct_disputes?: string[]; practice_unsafe?: boolean;
   video_check?: string; comparison_frame?: (Frame & {frame: number}) | null;
-  video_observations?: {start:number|null; end:number|null; observation:string; rate?:number; frames?: Frame[]}[];
+  video_observations?: {start:number|null; end:number|null; observation:string; rate?:number; segment?:number; frames?: Frame[]}[];
   stages?: {phase:'start'|'change'|'finish'; observation:string; frames:(Frame & {frame:number})[]}[];
   video_checks?: {note:string; unconfirmed:string}[];
   local_observations?: {time:number; index:number; label:string}[];
@@ -187,22 +188,26 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
     {!evidence&&!history&&<p role="status">{failed?'暂时读不到分析记录。':'正在读取分析记录…'}</p>}
     {failed&&<button onClick={()=>setReload(n=>n+1)}>重新读取</button>}
     {!evidence&&history&&!draft&&(practice||!firstObservations.length)&&<>
-      <p role="status">{practice?'还没有可以采纳的练法。':action?'当前动作还没有评价。':'先选一段动作，再看分析。'}</p>
-      <button className="primary" onClick={()=>select('证据')}>查看动作与证据</button>
+      <p role="status">{practice?'还没有可以采纳的上冰练法。':action?'这段还没有教练评价。可以先核对孩子和动作画面。':'先确认画面里跟到的是孩子。'}</p>
+      <button className="primary" onClick={()=>select('证据')}>{action?'回看动作':'查看人物与骨架'}</button>
     </>}
     {draft && <section key={draft.receipt} aria-label={isLesson && draft.drill ? 'AI 练法' : '动作观察'}
       style={{display:'grid',gap:10,gridTemplateColumns:'minmax(0,1fr)'}}>
       {tab==='分析'&&<>
         <small>{draft.kind==='ai'?'AI 推断':'人工核对'}{draft.sources?.length?' · '+draft.sources.join('＋'):''}</small>
-        {!draft.historical&&!draft.practice_unsafe?<>{keyPoint(true)}{keyPoint(false)}
-          {!draft.priority&&!draft.observed&&<p>{draft.text}</p>}
+        {!draft.historical&&!draft.practice_unsafe?<>{(draft.action || draft.observed || draft.text) && <p className="coach-headline">{draft.action || draft.observed || draft.text}</p>}
+          {draft.priority ? keyPoint(false) : keyPoint(true)}
           {draft.limitation&&<small>无法判断：{draft.limitation}</small>}
           <button className="primary" onClick={()=>select(hasPractice?'练法':'证据')}>
             {hasPractice?'查看练法':'回看动作与证据'}<ArrowRight size={18}/>
           </button></>:<p>这条建议需重新核对，暂不用于练习。</p>}
       </>}
-      <details className="findings" open={tab!=='分析'}>
-      <summary hidden={tab!=='分析'}>完整发现与逐句核对</summary>
+      {practice && isLesson && draft.drill && !draft.historical && !draft.practice_unsafe && <div className="ice-next">
+        <h4>下次上冰怎么练</h4><p>{draft.drill}</p>
+        {draft.check && <><h4>滑完看哪里</h4><p>{draft.check}</p>{claimLinks('checkpoint')}</>}
+      </div>}
+      <details className="findings">
+      <summary>{practice?'查看练法依据':'展开完整分析与核对记录'}</summary>
       <p><strong>{isLesson ? `AI 推断 · ${draft.sources?.join('＋')}` : draft.kind === 'ai' ? '历史 AI 观察' : '人工核对'}</strong>{draft.model && ` · ${draft.model}`}</p>
       {draft.historical && <p role="status">{draft.practice_unsafe ? '画面无法支持这份练法。' : '家长指出这份评价的依据有误。'}旧练法保留供回看，不能再采纳。
         {!evidence&&<button onClick={()=>select('证据')}>去 AI 评价重新核对</button>}</p>}
@@ -255,6 +260,7 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
       {(draft.frames.length>=2 || !!draft.frames[0]?.end) && <div style={{display:'grid',gridTemplateColumns:`repeat(${Math.min(3,draft.frames.length)},minmax(0,1fr))`,gap:8}}>
         {!samePictures && draft.frames.map(f=>f.frame!==undefined && <Link key={f.time} to={sourcePath({...draft,course:id},f)}>
           <img style={{width:'100%',height:132,objectFit:'contain'}} alt={frameLabel(f)} src={picture(id,draft.clip,f.frame)}/></Link>)}
+        {draft.evidence_gaps?.length ? <p style={{gridColumn:'1/-1'}}>中间有画面看不清，请分别点开对应时刻。</p> :
         <button type="button" style={{gridColumn:'1/-1'}} className="secondary" onClick={()=>{
           const v=player.current?.video();
           if(!v?.videoWidth||!hasSourceTime(v,manifest)||!draft.frames.every(f=>linked(f)||f.frame===undefined&&f.receipt&&f.time>=0&&f.time<=v.duration)){
@@ -269,7 +275,7 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
           player.current?.seek(Math.max(0,draft.frames[0].time-.35));v.playbackRate=.5;
           v.addEventListener('timeupdate',tick);v.addEventListener('pause',stop);
           v.scrollIntoView({block:'nearest'});void v.play().catch(stop);
-        }}><Play size={16}/>半速回看 {draft.frames.map(f=>f.label).join(' 至 ')}</button>
+        }}><Play size={16}/>半速回看 {draft.frames.map(f=>f.label).join(' 至 ')}</button>}
       </div>}
       {draft.video_check && !draft.image_review && !draft.stages && <p><strong>视频与原图对照：</strong>{draft.video_check}</p>}
       {draft.comparison_frame && <Link className="secondary" to={practicePath(id, {
@@ -281,9 +287,9 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
         {draft.local_observations?.map(m=><p key={m.index}><strong>本机定位　</strong>
           <Link to={practicePath(id,{frame:m.index,time:m.time,clip:draft.clip,revision:draft.revision})}>
             原片 {m.time.toFixed(3)} 秒</Link>　{m.label}</p>)}
-        {draft.video_observations?.map(({start,end,observation,rate,frames})=><p key={`${start}:${end}:${observation}`}>
+        {draft.video_observations?.map(({start,end,observation,rate,frames,segment})=><p key={`${segment}:${start}:${end}:${observation}`}>
           <strong>{rate === .5 ? '半速视频原话' : '原速视频原话'}　</strong>
-          {start !== null && end !== null ? `片内 ${start}–${end} 秒　` : ''}「{observation}」
+          {start !== null && end !== null ? `${segment == null ? '片内' : '第 '+segment+' 段内'} ${start}–${end} 秒　` : ''}「{observation}」
           {frames?.map(f=><Link key={f.label} className="secondary"
             to={sourcePath({...draft,course:id},f)}>{frameLabel(f)}</Link>)}</p>)}
         {draft.video_checks?.map(({note,unconfirmed})=><p key={note}><strong>人工复看　</strong>{note}{unconfirmed && ` ${unconfirmed}`}</p>)}
@@ -301,7 +307,7 @@ export function TrainingFocus({player,manifest,track,original,id, requested, ref
         to={sourcePath({...draft,course:id},frame)}>
         {frame.label === draft.checkpoint ? '回看练法依据' : '回看观察依据'} · {frameLabel(frame)}</Link>)}</div>
       </details>
-      {tab==='分析'&&<button className="bare history-entry" onClick={()=>select('证据')}>证据与历史回答 <ArrowRight size={16}/></button>}
+
       {practice && !draft.historical && !draft.practice_unsafe && (adopted ? <p role="status">用户已采纳{current?.corrected ? '，练法已人工更正。' : '。'}</p> : (!isLesson || draft.drill) && <button type="button" className="primary" disabled={busy}
         onClick={()=>parentPin ? void write(async()=>{
           const {data: focus} = await apiClient.put<Advice>(api(id),{receipt:draft.receipt,index:draft.index,kind:draft.kind},{headers});

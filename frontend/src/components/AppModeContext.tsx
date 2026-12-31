@@ -20,7 +20,7 @@ type AppModeContextValue = {
   switchToChildView: (nextView: ChildView) => void;
   switchToChildMode: () => void;
   enterParentMode: () => Promise<void>;
-  activateParentMode: () => void;
+  activateParentMode: (verifiedPin?: string) => void;
   refreshPinState: () => Promise<void>;
 };
 
@@ -99,7 +99,7 @@ export function AppModeProvider({ children, sessionOnly = false }: { children: R
       setHasPin(data.has_pin);
       setPinLength(data.pin_length ?? 4);
     } catch {
-      setHasPin(sessionOnly ? null : false);
+      setHasPin(null);
       setPinLength(4);
     }
   };
@@ -147,22 +147,17 @@ export function AppModeProvider({ children, sessionOnly = false }: { children: R
         setHasPin(data.has_pin);
         setPinLength(data.pin_length ?? 4);
       } catch {
-        if (sessionOnly) {
-          if (request === verification.current) {
-            openParentDialog();
-            setError("暂时无法读取家长设置。请检查家庭设备的连接。");
-          }
-          return;
+        if (request === verification.current) {
+          openParentDialog();
+          setError("暂时无法读取家长设置。请检查家庭设备的连接。");
         }
-        nextHasPin = false;
-        setHasPin(false);
-        setPinLength(4);
+        return;
       }
     }
 
     if (sessionOnly && request !== verification.current) return;
     if (nextHasPin === false) {
-      navigate("/parent/setup");
+      navigate("/parent/setup", {state: {returnAfterPin: true}});
       return;
     }
 
@@ -240,7 +235,10 @@ export function AppModeProvider({ children, sessionOnly = false }: { children: R
         switchToChildView,
         switchToChildMode,
         enterParentMode,
-        activateParentMode: () => setModeAndPersist("parent"),
+        activateParentMode: (verifiedPin) => {
+          setParentPin(verifiedPin ?? null);
+          setModeAndPersist("parent");
+        },
         refreshPinState,
       }}
     >

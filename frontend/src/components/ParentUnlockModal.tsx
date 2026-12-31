@@ -41,7 +41,7 @@ export default function ParentUnlockModal({
       onCancel={event => { event.preventDefault(); onClose(); }}>
       <form onSubmit={event => {event.preventDefault();onSubmit();}}>
         <h2 id="verify-title">输入家长 PIN</h2>
-        <p>验证后可核对和采纳练法。发送给 AI 仍需单独确认。</p>
+        <p>验证后可使用家长功能。发送给 AI 仍需单独确认。</p>
         <input type="password" inputMode="numeric" aria-label="家长 PIN" autoFocus autoComplete="off"
           value={pin} maxLength={pinLength} disabled={locked || isSubmitting}
           onChange={event => onChangePin(event.target.value.replace(/\D/g, ''))}/>
@@ -56,7 +56,7 @@ export default function ParentUnlockModal({
   );
   return (
     <IslandDialog title="输入家长 PIN" description="验证后可上传训练视频、管理技能解锁与查看完整诊断细节。" icon="me" onClose={onClose} className="island-dialog__panel--compact" footer={<><button type="button" onClick={onClose} className="island-button island-button--secondary">取消</button><SubmitButton onClick={onSubmit} disabled={locked || pin.length !== pinLength} status={isSubmitting ? "submitting" : error ? "error" : "idle"} error={error} loadingLabel="验证中…" className="island-button island-button--primary">进入家长模式</SubmitButton></>}>
-        <div className="island-pin-house"><div className="island-pin-house__roof" aria-hidden="true" /><p>打开居民服务处的家长钥匙</p>
+        <div className="island-pin-house"><div className="island-pin-house__roof" aria-hidden="true" /><p>请输入 {pinLength} 位数字</p>
           <PinInput
             length={pinLength}
             value={pin}
