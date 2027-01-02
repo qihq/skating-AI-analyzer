@@ -1,0 +1,90 @@
+{
+  "format": "icebuddy.reference-licenses",
+  "version": 1,
+  "source": {
+    "repo": "marcohildebrandmh-ops/booca-all-sports",
+    "commit": "2936410d66c0657d5ce4e97ecfb26ba676ddc3f6",
+    "url": "https://github.com/marcohildebrandmh-ops/booca-all-sports/tree/2936410d66c0657d5ce4e97ecfb26ba676ddc3f6"
+  },
+  "creditLine": "Booca 人工参考动画｜动作示意",
+  "files": [
+    {
+      "id": "ek_axel.bin",
+      "upstreamPath": "app/a/clips/ek_axel.bin",
+      "upstreamBytes": 78188,
+      "author": "Booca, Inc. (booca.org)",
+      "license": "CC BY 4.0（LICENSE-DATA）",
+      "modification": "解析头部与数据块；阶段名译为中文并加稳定 id；重新打包为自有二进制 IBM1；另导出仅含骨架与动作的 GLB；冰面圆盘未随包携带。",
+      "outputs": [
+        "axel.bin",
+        "out/axel.glb",
+        "阶段图 phases/*.webp（由导出数据渲染）"
+      ],
+      "attribution": "面板页脚「Booca 人工参考动画｜动作示意」、ATTRIBUTION.md、licenses.json"
+    },
+    {
+      "id": "muskel.glb（仅离线读取）",
+      "upstreamPath": "app/a/muskel/muskel.glb",
+      "upstreamBytes": 2438780,
+      "author": "Booca, Inc.（肌肉人体模型由其制作，THIRD_PARTY.md 记为自研）",
+      "license": "CC BY 4.0（LICENSE-DATA）；不随运行时包分发原文件",
+      "modification": "仅读取 66 个关节的名称、父子关系与静止局部位移；未使用网格、贴图、权重或品牌元素。",
+      "outputs": [
+        "rig.json"
+      ],
+      "attribution": "ATTRIBUTION.md、licenses.json"
+    },
+    {
+      "id": "figur.js / skelett.js / skelett_lage.js / app.js / schuhe.js / kleidung.js / garderobe.js / geraete_handschuhe.js / geraete.js / geraete_stiefel.js / geraete_komp2.js / hallenschuhe.js",
+      "upstreamPath": "app/js/（固定提交内）",
+      "upstreamBytes": null,
+      "author": "Booca, Inc. (booca.org)",
+      "license": "Apache 2.0（LICENSE）；仅阅读核对，未复制代码",
+      "modification": "仅阅读以核对二进制格式、四元数球面插值、根位移线性插值、装备姿态、冰鞋/冰面含义及冰刀相对靴子的固定偏移 (0, -0.093, 0)；转换脚本、渲染器与简化冰鞋均为独立实现。",
+      "outputs": [],
+      "attribution": "报告与 ATTRIBUTION.md"
+    },
+    {
+      "id": "LICENSE / LICENSE-DATA / NOTICE / THIRD_PARTY.md",
+      "upstreamPath": "根目录",
+      "upstreamBytes": null,
+      "author": "Booca, Inc. (booca.org)",
+      "license": "Apache 2.0 / CC BY 4.0；NOTICE 保留品牌、Logo、宣传片与音乐权利",
+      "modification": "原样阅读，未分发；未使用 Booca 名称作为产品品牌、Logo、宣传片、音乐或配音。",
+      "outputs": [
+        "licenses.json",
+        "ATTRIBUTION.md"
+      ],
+      "attribution": "面板页脚与 ATTRIBUTION.md"
+    },
+    {
+      "id": "three.js 0.180.0",
+      "upstreamPath": "npm three@0.180.0",
+      "upstreamBytes": null,
+      "author": "three.js authors，copyright 2010-2025",
+      "license": "MIT",
+      "modification": "按原样作为 npm 依赖安装并随隔离原型本地打包，无 CDN 引用。",
+      "outputs": [
+        "隔离原型构建产物中的 three 代码块"
+      ],
+      "attribution": "frontend/family-studio/package.json、licenses.json、ATTRIBUTION.md"
+    }
+  ],
+  "excluded": [
+    "Booca 名称、Logo、动画、宣传片 promo/booca-all-sports.mp4 及音乐和配音（NOTICE 保留权利）",
+    "muskel.glb 的网格、贴图与权重，人体改用自绘简模",
+    "app/a/karte.bin、app/a/skelett/*、app/a/kleid/* 等未使用的资源",
+    "MediaPipe、字体、马模型、CMU 动作库内容（本原型未使用）"
+  ],
+  "runtimeOutputs": [
+    "rig.json",
+    "axel.bin",
+    "AXEL_MOTION.md",
+    "ATTRIBUTION.md",
+    "licenses.json",
+    "phases/*.webp",
+    "out/axel.glb（仅工具目录）"
+  ],
+  "runtimeBytes": 79351,
+  "glbBytes": 124932
+}

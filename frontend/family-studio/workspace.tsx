@@ -1,17 +1,13 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';
-import {Check,CloudUpload,FileVideo,FolderOpen,NotebookPen,Save,ShieldCheck,Video} from 'lucide-react';
+import {Check,CloudUpload,FileVideo,FolderOpen,Save,ShieldCheck,Video} from 'lucide-react';
 import {fetchAnalysis,fetchTrialCapabilities,fetchTrainingSessions,retryAnalysis,updateAnalysisSession,updateAnalysisNote,uploadAnalysis,type AnalysisDetail,type TrainingSessionRecord} from '@family/api/client';
-import type {IceMediaPlayerHandle} from '@family/media/IceMediaPlayer';
-import type {FilmTrack} from '@family/selfuse/ClipReview';
 import {SaveSteps} from './family-ui';
-import {StudioPlayer} from './player';
-import {ClipTools} from './clip-tools';
-import {TrainingFocus,type FocusSource} from './training-focus';
 
-import {ACTION_TYPES,actionSubtypes,describeRequestError,readySources} from '@family/selfuse/selfuseCopy';
+import {ACTION_TYPES,actionSubtypes,describeRequestError} from '@family/selfuse/selfuseCopy';
+import {type Archive,status} from './data';
+import {StudioReview} from './studio-review';
 import {Heading} from './main';
-import {type Archive,caption,status} from './data';
 
 export function Upload({a,simple=false,online=true,onSaving}:{a:Archive;onSaving:(busy:boolean)=>void;simple?:boolean;online?:boolean}){
   const nav=useNavigate(),loc=useLocation(),input=useRef<HTMLInputElement>(null),camera=useRef<HTMLInputElement>(null);
@@ -89,72 +85,36 @@ export function Upload({a,simple=false,online=true,onSaving}:{a:Archive;onSaving
 }
 
 type ReviewProps={a:Archive;onConfirm:(who:string,text?:string)=>void};
-const tabs=['分析','练法','证据'] as const;
-export type ReviewTab=typeof tabs[number];
 export function Review(props:ReviewProps){
   const {id=''}=useParams();
   if(!props.a.who||!props.a.people.some(p=>p.id===props.a.who))return <p role="status">正在核对档案…</p>;
   return <Record key={JSON.stringify([props.a.who,id])} id={id} {...props}/>;
 }
 function Record({id,a,onConfirm}:ReviewProps & {id:string}){
-  const player=useRef<IceMediaPlayerHandle|null>(null),init=useRef(false);
-  const [track,setTrack]=useState<FilmTrack>();
-  const screen=useRef<HTMLDivElement>(null);
-  const original=()=>screen.current?.scrollIntoView({block:'start'});
-  const [dock,setDock]=useState<HTMLDivElement|null>(null);
   const [detail,setD]=useState<AnalysisDetail|null>(null),[ss,setSs]=useState<TrainingSessionRecord[]>([]);
   const d=detail?.id===id&&detail.skater_id===a.who?detail:null;
-  const [error,setError]=useState(''),[note,setNote]=useState(''),[sid,setSid]=useState('');
+  const [error,setError]=useState(''),[sid,setSid]=useState('');
   const [busy,setBusy]=useState(''),[message,setMessage]=useState(''),[tick,setTick]=useState(0);
-  const loc=useLocation(),navigate=useNavigate();
-  const query=new URLSearchParams(loc.search);
-  const tab:ReviewTab=loc.state?.tab??(['coach','clip','discover'].some(k=>query.has(k))?'证据':'分析');
-  const select=(tab:ReviewTab)=>navigate(loc.pathname+loc.search,{replace:true,state:{...loc.state,tab}});
-  const focusSlot=useRef<HTMLDivElement>(null);
-  const [focusRequest,setFocusRequest]=useState<FocusSource>(),[focusRefresh,setFocusRefresh]=useState(0);
-  const [action,setAction]=useState<string|null>();
-  useEffect(()=>{let live=true,t:ReturnType<typeof setTimeout>;async function read(){try{const v=await fetchAnalysis(id);if(!live)return;setD(v);setError('');if(!init.current){init.current=true;setNote(v.note||'');setSid(v.session_id||'')}if(v.id===id&&v.skater_id===a.who&&['pending','processing'].includes(v.media_status||''))t=setTimeout(read,2000)}catch(e){if(live)setError(describeRequestError(e))}}void read();return()=>{live=false;clearTimeout(t)}},[id,tick,a.who]);
+  const init=useRef(false);
+  useEffect(()=>{let live=true,t:ReturnType<typeof setTimeout>;async function read(){try{const v=await fetchAnalysis(id);if(!live)return;setD(v);setError('');if(!init.current){init.current=true;setSid(v.session_id||'')}if(v.id===id&&v.skater_id===a.who&&['pending','processing'].includes(v.media_status||''))t=setTimeout(read,2000)}catch(e){if(live)setError(describeRequestError(e))}}void read();return()=>{live=false;clearTimeout(t)}},[id,tick,a.who]);
   useEffect(()=>{let live=true;if(d?.skater_id)fetchTrainingSessions(d.skater_id).then(v=>{if(live)setSs(v)}).catch(()=>{});return()=>{live=false}},[d?.skater_id]);
-  async function save(kind:string){if(busy||!d)return;setBusy(kind);setMessage('');try{if(kind==='note'){setD(await updateAnalysisNote(id,note.trim()||null));setMessage('备注已保存。')}else if(kind==='session'){setD(await updateAnalysisSession(id,sid||null));setMessage('关联课次已保存。')}else{const r=await retryAnalysis(id);setMessage(r.message);setTick(i=>i+1)}a.refresh()}catch(e){setMessage(describeRequestError(e))}finally{setBusy('')}}
+  async function save(kind:string){if(busy||!d)return;setBusy(kind);setMessage('');try{if(kind==='session'){setD(await updateAnalysisSession(id,sid||null));setMessage('关联课次已保存。')}else{const r=await retryAnalysis(id);setMessage(r.message);setTick(i=>i+1)}a.refresh()}catch(e){setMessage(describeRequestError(e))}finally{setBusy('')}}
   if(detail&&!d)return <div className="state" role="alert">这段视频不属于当前档案。<Link to="/library" replace>回到片库</Link></div>;
-  const ready=!!readySources(d?.media_manifest).length;
   return <>
-    <h1 className="film-title">{d?caption(d,ss):'视频复盘'}</h1>
     {error&&<p className="state" role="alert">{error}<button onClick={()=>setTick(i=>i+1)}>重新读取</button></p>}
-    {!d&&!error&&<p role="status">正在读取原片…</p>}
-    {d&&<div className="review-layout">
-      <div ref={screen} className="screen-side">
-        {ready?<StudioPlayer track={track} openTool={fn=>{select('证据');requestAnimationFrame(fn)}} ref={player} manifest={d.media_manifest!} actions={setDock}/>:<p role="status" className="no-film">{status(d)}</p>}
+    {!d&&!error&&<p role="status" className="sr-loading">正在读取原片…</p>}
+    {d&&<StudioReview id={id} analysis={d} who={a.who} onConfirm={text=>{if(d.skater_id===a.who)onConfirm(a.who,text)}}/>}
+    {d&&<details className="sr-more">
+      <summary>原片信息与更多操作</summary>
+      <div className="sr-more-body">
+        <dl><dt>练习档案</dt><dd>{d.skater_name||'训练档案'}</dd><dt>媒体状态</dt><dd>{status(d)}</dd>
+          <dt>手动标记</dt><dd>{d.action_type} · {d.action_subtype||'未指定'}</dd></dl>
+        <label>关联课次<select value={sid} onChange={e=>setSid(e.target.value)}><option value="">不关联课次</option>
+          {ss.map(s=><option key={s.id} value={s.id}>{s.session_date} · {s.location}</option>)}</select></label>
+        <button className="secondary" disabled={!!busy||sid===(d.session_id||'')} onClick={()=>save('session')}><Check size={16}/>保存关联</button>
+        {(d.media_status==='failed'||d.media_status==='partial'||(d.media_manifest?.sources.length===1&&[null,'hevc'].includes(d.media_manifest.sources[0].codec??null)))&&<button className="secondary" disabled={!!busy} onClick={()=>save('retry')}>准备兼容播放源</button>}
+        {message&&<p role="status">{message}</p>}
       </div>
-      <section className="inspector" ref={focusSlot}>
-        <div className="review-tabs" role="group" aria-label="复盘内容">
-          {tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>select(t)}>{t==='分析'?'教练重点':t==='练法'?'怎么练':'看证据'}</button>)}
-          <i style={{transform:'translateX('+100*tabs.indexOf(tab)+'%)'}}/>
-        </div>
-        <TrainingFocus player={player} manifest={d.media_manifest} track={track} original={original} who={a.who} id={id} action={action} requested={focusRequest} refresh={focusRefresh}
-          onRequestDone={()=>setFocusRequest(undefined)} tab={tab} select={select}
-          onConfirm={text=>{if(d.skater_id===a.who)onConfirm(a.who,text)}} canConfirm={!!a.who&&d.skater_id===a.who}/>
-        <div className="evidence" hidden={tab!=='证据'}>
-          <ClipTools original={original} onTrack={setTrack} analysis={d} player={player} ready={ready} actionDock={dock} onActionChange={setAction}
-            onFocus={(receipt,index)=>{select('练法');setFocusRequest({receipt,index});focusSlot.current?.scrollIntoView({block:'start'});}}
-            onHistoryChange={()=>{onConfirm(a.who);setFocusRefresh(n=>n+1)}}/>
-        </div>
-        <button className="bare return-film" onClick={original}>回到视频 ↑</button>
-        <details className="film-notes"><summary><NotebookPen size={18}/>原片信息与训练备注</summary>
-          <div className="tool-pane">
-            <dl><dt>练习档案</dt><dd>{d.skater_name||'训练档案'}</dd><dt>媒体状态</dt><dd>{status(d)}</dd>
-              <dt>手动标记</dt><dd>{d.action_type} · {d.action_subtype||'未指定'}</dd>
-              <dt>原片清晰度</dt><dd>{readySources(d.media_manifest).map(s=>s.quality==='original'?'原画':s.quality).join('、')||'尚未就绪'}</dd></dl>
-            <label>关联课次<select value={sid} onChange={e=>setSid(e.target.value)}><option value="">不关联课次</option>
-              {ss.map(s=><option key={s.id} value={s.id}>{s.session_date} · {s.location}</option>)}</select></label>
-            <button className="secondary" disabled={!!busy||sid===(d.session_id||'')} onClick={()=>save('session')}><Check size={16}/>保存关联</button>
-            {(d.media_status==='failed'||d.media_status==='partial'||(d.media_manifest?.sources.length===1&&[null,'hevc'].includes(d.media_manifest.sources[0].codec??null)))&&<button disabled={!!busy} onClick={()=>save('retry')}>准备兼容播放源</button>}
-            <label>人工备注<textarea rows={4} value={note} maxLength={2000} onChange={e=>{setNote(e.target.value);setMessage('')}} placeholder="记下这一段值得再看的地方。"/></label>
-            <button className="primary" disabled={!!busy||note.trim()===(d.note||'')} onClick={()=>save('note')}><Save size={16}/>保存备注</button>
-            {message&&<p role="status">{message}</p>}
-          </div>
-        </details>
-      </section>
-    </div>}
+    </details>}
   </>;
 }

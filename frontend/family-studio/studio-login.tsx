@@ -44,7 +44,8 @@ export function StudioLogin({children}:{children:ReactNode}){
     <img src="/brand.svg" alt="" width="52" height="52"/>
     <h1>冰上训练室</h1>
     {session?.required?<form onSubmit={login}>
-      <label>用户名<input name="username" autoComplete="username" required/></label>
+      <p>登录后回到刚才的页面。</p>
+      <label>用户名<input name="username" autoComplete="username" autoFocus required/></label>
       <label>密码<input name="password" autoComplete="current-password" type={visible?'text':'password'} required/></label>
       <button type="button" className="secondary" aria-pressed={visible} onClick={()=>setVisible(!visible)}>{visible?'隐藏密码':'显示密码'}</button>
       {error&&<p role="alert">{error}</p>}

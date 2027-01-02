@@ -1,0 +1,225 @@
+{
+  "format": "icebuddy.motion",
+  "version": 1,
+  "id": "axel",
+  "upstreamId": "ek_axel",
+  "label": "Booca 人工参考动画｜动作示意",
+  "source": {
+    "repo": "marcohildebrandmh-ops/booca-all-sports",
+    "commit": "2936410d66c0657d5ce4e97ecfb26ba676ddc3f6",
+    "file": "app/a/clips/ek_axel.bin",
+    "bytes": 78188
+  },
+  "fps": 60,
+  "frames": 175,
+  "frameDurationSec": 0.016666666666666666,
+  "lastFrameSec": 2.9,
+  "sourceDurationSec": 2.916667,
+  "displayEndSec": 2.9,
+  "sampleMaxFrame": 173.999,
+  "phases": [
+    {
+      "id": "approach",
+      "label": "助滑",
+      "upstream": "anlauf",
+      "startSec": 0,
+      "endSec": 0.34
+    },
+    {
+      "id": "crouch",
+      "label": "屈膝",
+      "upstream": "beugen",
+      "startSec": 0.34,
+      "endSec": 0.76
+    },
+    {
+      "id": "takeoff",
+      "label": "起跳",
+      "upstream": "absprung",
+      "startSec": 0.76,
+      "endSec": 0.98
+    },
+    {
+      "id": "rotation",
+      "label": "旋转",
+      "upstream": "drehung",
+      "startSec": 0.98,
+      "endSec": 1.59
+    },
+    {
+      "id": "landing",
+      "label": "落冰",
+      "upstream": "landung",
+      "startSec": 1.59,
+      "endSec": 2.03
+    },
+    {
+      "id": "exit",
+      "label": "滑出",
+      "upstream": "ausfahrt",
+      "startSec": 2.03,
+      "endSec": 2.9
+    }
+  ],
+  "contactSec": 0.98,
+  "noGround": true,
+  "dynamicJoints": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65
+  ],
+  "fixedJoints": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58
+  ],
+  "rootRest": [
+    0,
+    1.001995,
+    -0.018
+  ],
+  "quatScale": 32767,
+  "equipment": [
+    {
+      "id": "leftBoot",
+      "kind": "boot",
+      "side": "left",
+      "sideSign": 1,
+      "upstream": "schuh2"
+    },
+    {
+      "id": "leftBlade",
+      "kind": "blade",
+      "side": "left",
+      "sideSign": 1,
+      "upstream": "kunstkufe"
+    },
+    {
+      "id": "rightBoot",
+      "kind": "boot",
+      "side": "right",
+      "sideSign": -1,
+      "upstream": "schuh2"
+    },
+    {
+      "id": "rightBlade",
+      "kind": "blade",
+      "side": "right",
+      "sideSign": -1,
+      "upstream": "kunstkufe"
+    }
+  ],
+  "skipped": [
+    {
+      "art": "eisfeld",
+      "r": 7,
+      "note": "静态冰面圆盘（位置仅随根节点平移），不由数据携带，渲染器自绘"
+    }
+  ],
+  "layout": {
+    "dynamicQuats": {
+      "dtype": "int16",
+      "shape": [
+        175,
+        36,
+        4
+      ],
+      "offset": 0
+    },
+    "fixedQuats": {
+      "dtype": "int16",
+      "shape": [
+        30,
+        4
+      ],
+      "offset": 50400
+    },
+    "root": {
+      "dtype": "float32",
+      "shape": [
+        175,
+        3
+      ],
+      "offset": 50640
+    },
+    "equipment": {
+      "dtype": "float32",
+      "shape": [
+        4,
+        175,
+        7
+      ],
+      "fields": [
+        "px",
+        "py",
+        "pz",
+        "qx",
+        "qy",
+        "qz",
+        "qw"
+      ],
+      "offset": 52740
+    }
+  },
+  "payloadBytes": 72340
+}

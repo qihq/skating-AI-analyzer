@@ -136,6 +136,11 @@ repository. The jump storyboard adds preparation and exit frames next to the exi
 stages, and the service worker retires every known older app cache whenever the shell
 version changes.
 
+The review tab is split into `studio-review.tsx`, `studio-coach.tsx` and
+`studio-keyframes.tsx`, with shared styles in `review.css`. `frontend/src/selfuse/` now holds
+the shared review model (`review-model.ts`), the coach types and the self-use copy that the
+studio imports. The clip-review and coach-history endpoints are unchanged.
+
 When the grandparent saves a clip, the other open family views refresh their albums on
 returning to the foreground without interrupting playback, picking or saving. Old
 comparison links are checked against both specified video IDs and the profile even when the
@@ -182,6 +187,24 @@ against a running family server.
 The clip-review endpoints these panels call (`/api/analysis/{analysis_id}/clip-review/…`)
 are served by the household deployment; they are not part of this repository's backend.
 
+#### Motion prototype
+
+`frontend/family-studio/motion/` is a separate Vite prototype for motion review experiments.
+It is not part of the default studio build; build or serve it on demand:
+
+```bash
+npm --prefix frontend/family-studio run build:motion   # → deliverables/family-studio/motion-prototype/site
+npm --prefix frontend/family-studio run dev:motion
+```
+
+It draws a 3D reference figure and a phase timeline for an Axel with three.js 0.180.0. The
+reference data comes from [Booca All Sports](https://github.com/marcohildebrandmh-ops/booca-all-sports)
+at a fixed commit (data CC BY 4.0, upstream code Apache 2.0); attribution and per-file notes
+ship in `motion/public/motion/reference/v1/ATTRIBUTION.md` and `licenses.json`. The prototype
+media under `motion/public/` is synthetic. `tools/motion-review/` holds the conversion,
+render, check and serve scripts plus the generated `out/axel.glb`; the plan is in
+[docs/motion-review-plan.md](./docs/motion-review-plan.md).
+
 ## Repository layout
 
 ```
@@ -195,11 +218,13 @@ backend/app/routers/         analysis_v2.py, segment_reanchor.py, manual_pose_di
 frontend/src/analysis-v2/    analysis experience, golden workspace, shadow workspace
 frontend/src/components/     V2 panels: jump stage replay, rotation, segment re-anchor,
                              manual pose diagnostics, trial
-frontend/src/selfuse/        clip review, coach history, practice focus and review-pose components
-frontend/family-studio/      IceBuddy family studio: installable review app and launcher
+frontend/src/selfuse/        shared review model, coach types and self-use copy
+frontend/family-studio/      IceBuddy family studio: installable review app, motion prototype
+                             and launcher
 docker/allinone/             all-in-one images (standard, analysis, trial)
 docs/                        architecture notes, evaluation runbook, plans and specs
 scripts/                     release, verification, model-provenance and read-only UI checks
+tools/motion-review/         motion reference conversion, render and prototype checks
 ```
 
 ## API surface
@@ -392,3 +417,8 @@ CC BY-NC 4.0, for personal non-commercial use, with attribution retained.
 
 The family studio app uses [Lucide](https://lucide.dev) icons under the ISC license; the
 license text ships with the app in `frontend/family-studio/public/lucide-LICENSE.txt`.
+
+The motion prototype uses [three.js](https://threejs.org) 0.180.0 (MIT) and motion reference
+data from [Booca All Sports](https://github.com/marcohildebrandmh-ops/booca-all-sports) at
+commit `2936410d66c0` (data CC BY 4.0, upstream code Apache 2.0). Per-file attribution is in
+`frontend/family-studio/motion/public/motion/reference/v1/licenses.json`.

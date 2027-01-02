@@ -17,6 +17,7 @@ import {AppModeProvider} from '@family/components/AppModeContext';
 import './records.css';
 import '@family/media/media-player.css';
 import './studio.css';
+import './review.css';
 import './transport.css';
 import './family.css';
 import {useAppMode} from '@family/components/AppModeContext';

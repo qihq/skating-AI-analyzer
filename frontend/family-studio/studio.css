@@ -10,3 +10,4 @@
 .island-dialog__icon{display:none}
 .island-dialog__body{padding-block:12px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+

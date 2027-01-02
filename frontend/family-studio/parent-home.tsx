@@ -11,7 +11,7 @@ import {Cover} from './family-views';
 import {RecordLinks} from './record-routes';
 import {useAppMode} from '@family/components/AppModeContext';
 import {courseDay,dayKey} from './data';
-import type {HistoryRow,Focus,FocusData} from './training-focus';
+import type {HistoryRow,Focus,FocusData} from './studio-coach';
 
 function Recent({a,rows}:{a:Archive;rows:Row[]}){
   return <div>{rows.map(r=><Link className="recent-row" key={r.id} to={'/analysis/'+r.id}><Thumb r={r}/>
@@ -51,7 +51,11 @@ export function Today({a}:{a:Archive}){
   const valid=receipt?.head===head&&receipt?.unlocked===!!parentPin?receipt:undefined;
   const latest=a.rows.find(r=>r.id===valid?.id)??recent,id=latest?.id;
   const history=valid?.rows;
-  const eligible=history?.filter(r=>r.current&&r.status==='saved'&&r.practice&&!r.practice.historical&&!r.practice.practice_unsafe&&!r.practice.disputed?.length&&
+  const completePractice=(r: HistoryRow) => {
+    const practice=r.practice;
+    return Boolean(practice?.drill && (practice.check || practice.checkpoint));
+  };
+  const eligible=history?.filter(r=>r.current&&r.status==='saved'&&r.practice&&completePractice(r)&&!r.practice.historical&&!r.practice.practice_unsafe&&!r.practice.disputed?.length&&
     r.clip===r.practice.clip&&r.revision===r.practice.revision&&r.range.join(':')===r.practice.range.join(':'));
   const draft=valid?.focus??(eligible?.findLast(r=>r.mode==='lesson')??eligible?.findLast(r=>r.mode==='still_images'))?.practice;
   const when=day===today?'今日':day&&day<today?'上次':'最近上传';

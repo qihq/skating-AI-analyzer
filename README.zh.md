@@ -118,6 +118,10 @@ HTTPS 入口使用 `__Host-` Secure cookie，局域网 HTTP 回退到 HttpOnly �
 不带任何登录凭据。跳跃分解在原有阶段外补上准备和滑出两格，离线缓存在换新版本时会清理
 全部已知旧缓存。
 
+复盘页拆成 `studio-review.tsx`、`studio-coach.tsx`、`studio-keyframes.tsx`，共用样式放在
+`review.css`。`frontend/src/selfuse/` 现在保存训练室共用的复盘模型（`review-model.ts`）、
+教练类型和自用文案，clip-review 和教练历史接口没有变化。
+
 外婆保存新片后，其他已打开的家庭页面切回前台就会刷新相册，不打断正在播放、选片或保存。
 旧对比链接会按两个指定视频编号和档案核对，即使它们不在首屏，缺片或归属不符也不会拿别的
 视频顶替。家庭 PWA 的 service worker 升级时换新缓存版本，清理全部已知旧缓存。
@@ -150,6 +154,23 @@ Playwright 驱动 Chrome 并模拟教练历史读取，`check_coach_lesson_scope
 这些面板调用的 `/api/analysis/{analysis_id}/clip-review/…` 接口由家庭部署提供，不在本仓库
 的后端里。
 
+#### 动作原型
+
+`frontend/family-studio/motion/` 是一个独立的 Vite 原型，用来做动作回看实验。它不进入默认
+构建，需要时单独构建或启动：
+
+```bash
+npm --prefix frontend/family-studio run build:motion   # → deliverables/family-studio/motion-prototype/site
+npm --prefix frontend/family-studio run dev:motion
+```
+
+原型用 three.js 0.180.0 画一个三维参考人形和 Axel 的动作阶段时间轴。参考数据来自
+[Booca All Sports](https://github.com/marcohildebrandmh-ops/booca-all-sports) 的固定提交
+（数据 CC BY 4.0，上游代码 Apache 2.0）；署名和逐文件说明在
+`motion/public/motion/reference/v1/ATTRIBUTION.md` 与 `licenses.json`。`motion/public/`
+里的原型素材是合成的。`tools/motion-review/` 放转换、渲染、检查和预览脚本，以及生成的
+`out/axel.glb`；完整计划在 [docs/motion-review-plan.md](./docs/motion-review-plan.md)。
+
 ## 仓库结构
 
 ```
@@ -162,11 +183,12 @@ backend/app/routers/         analysis_v2.py、segment_reanchor.py、manual_pose_
                              及 legacy 路由
 frontend/src/analysis-v2/    分析体验、golden 工作台、shadow 工作台
 frontend/src/components/     V2 面板：跳跃阶段回放、旋转、分段重锚、单帧诊断、试用
-frontend/src/selfuse/        片段复盘、教练历史、练法与复核姿态组件
-frontend/family-studio/      冰上训练室：可安装的家庭复盘应用与启动文件
+frontend/src/selfuse/        共用的复盘模型、教练类型与自用文案
+frontend/family-studio/      冰上训练室：可安装的家庭复盘应用、动作原型与启动文件
 docker/allinone/             all-in-one 镜像（标准、analysis、trial）
 docs/                        架构说明、评测手册、计划与设计
 scripts/                     发布、校验、模型溯源与只读界面检查
+tools/motion-review/         动作参考数据的转换、渲染与原型检查
 ```
 
 ## API 概览
@@ -346,3 +368,8 @@ MIT License——见 [LICENSE](./LICENSE)。
 
 家庭训练室使用 [Lucide](https://lucide.dev) 图标（ISC 许可证），许可证文本随应用一起发布，
 位于 `frontend/family-studio/public/lucide-LICENSE.txt`。
+
+动作原型使用 [three.js](https://threejs.org) 0.180.0（MIT），参考动作数据来自
+[Booca All Sports](https://github.com/marcohildebrandmh-ops/booca-all-sports) 的提交
+`2936410d66c0`（数据 CC BY 4.0，上游代码 Apache 2.0）。逐文件署名见
+`frontend/family-studio/motion/public/motion/reference/v1/licenses.json`。

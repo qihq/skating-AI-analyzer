@@ -1,0 +1,131 @@
+{
+  "source": {
+    "dir": "booca",
+    "ek_axel_bytes": 78188,
+    "muskel_bytes": 2438780
+  },
+  "frames": 175,
+  "fps": 60,
+  "sourceDurationSec": 2.916667,
+  "lastFrameSec": 2.9,
+  "displayEndSec": 2.9,
+  "phases": [
+    {
+      "id": "approach",
+      "label": "助滑",
+      "upstream": "anlauf",
+      "startSec": 0,
+      "endSec": 0.34
+    },
+    {
+      "id": "crouch",
+      "label": "屈膝",
+      "upstream": "beugen",
+      "startSec": 0.34,
+      "endSec": 0.76
+    },
+    {
+      "id": "takeoff",
+      "label": "起跳",
+      "upstream": "absprung",
+      "startSec": 0.76,
+      "endSec": 0.98
+    },
+    {
+      "id": "rotation",
+      "label": "旋转",
+      "upstream": "drehung",
+      "startSec": 0.98,
+      "endSec": 1.59
+    },
+    {
+      "id": "landing",
+      "label": "落冰",
+      "upstream": "landung",
+      "startSec": 1.59,
+      "endSec": 2.03
+    },
+    {
+      "id": "exit",
+      "label": "滑出",
+      "upstream": "ausfahrt",
+      "startSec": 2.03,
+      "endSec": 2.9
+    }
+  ],
+  "dynamicJoints": 36,
+  "fixedJoints": 30,
+  "equipment": [
+    {
+      "id": "leftBoot",
+      "kind": "boot",
+      "side": "left",
+      "sideSign": 1,
+      "upstream": "schuh2"
+    },
+    {
+      "id": "leftBlade",
+      "kind": "blade",
+      "side": "left",
+      "sideSign": 1,
+      "upstream": "kunstkufe"
+    },
+    {
+      "id": "rightBoot",
+      "kind": "boot",
+      "side": "right",
+      "sideSign": -1,
+      "upstream": "schuh2"
+    },
+    {
+      "id": "rightBlade",
+      "kind": "blade",
+      "side": "right",
+      "sideSign": -1,
+      "upstream": "kunstkufe"
+    }
+  ],
+  "output": {
+    "ok": true,
+    "bytes": 74416,
+    "dynamicQuats": 6300,
+    "fixedQuats": 30,
+    "quatNormRange": [
+      1,
+      1
+    ],
+    "zeroQuats": 0,
+    "rootStart": [
+      -0.023,
+      0.963,
+      -0.024
+    ],
+    "rootEnd": [
+      -0.032,
+      0.962,
+      11.712
+    ],
+    "rootYRange": [
+      0.812,
+      1.663
+    ],
+    "equipmentTracks": 4
+  },
+  "outputs": {
+    "rig": {
+      "path": "frontend/family-studio/motion/public/motion/reference/v1/rig.json",
+      "bytes": 4935
+    },
+    "motion": {
+      "path": "frontend/family-studio/motion/public/motion/reference/v1/axel.bin",
+      "bytes": 74416,
+      "payload": 72340,
+      "header": 2065
+    },
+    "glb": {
+      "path": "tools/motion-review/out/axel.glb",
+      "bytes": 124932
+    },
+    "headers": "tools/motion-review/out/axel.header.json"
+  }
+}

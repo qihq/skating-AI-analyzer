@@ -2,7 +2,7 @@ import {useState,useEffect,useRef} from 'react';
 import {Link,useNavigate} from 'react-router-dom';
 import {ArrowLeftRight} from 'lucide-react';
 import {apiClient,createAnalysisComparison,fetchAnalysisComparisons} from '@family/api/client';
-import {phaseNames,type State} from '@family/selfuse/ClipReview';
+import {phaseNames,type State} from '@family/selfuse/review-model';
 import {FrameView} from './family-ui';
 import {courseDay,type Archive,type Row} from './data';
 
